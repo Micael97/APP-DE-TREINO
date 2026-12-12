@@ -38,6 +38,17 @@ function buildNoCacheUrl(url) {
   return `${url}${sep}_t=${Date.now()}`;
 }
 
+function hasMeaningfulLocalData() {
+  const hasLogs = Object.values(appState.logs || {}).some(l => l && (l.done || l.weight || l.reps));
+  const hasFinishedOrFilledSession = Object.values(appState.sessions || {}).some(
+    s => s && (s.finished || Number(s.durationMin) > 0 || Number(s.elapsedSec) > 0 || s.startTime)
+  );
+  const hasFatigueHist = (appState.fatigueHistory || []).length > 0;
+  const hasBody = (appState.bodyMetrics || []).length > 0 || Boolean(appState.bodyProfile && appState.bodyProfile.heightCm);
+  const hasWarmup = Object.values(appState.gameWarmupDone || {}).some(Boolean);
+  return hasLogs || hasFinishedOrFilledSession || hasFatigueHist || hasBody || hasWarmup;
+}
+
 function sessionRichnessScore(s) {
   if (!s || typeof s !== "object") return 0;
   let score = 0;
@@ -134,6 +145,10 @@ export function scheduleBackgroundBackup() {
 
 
 export function forceCloudSyncNow() {
+  if (!hasMeaningfulLocalData()) {
+    autoSyncFromSheetsOnLoad();
+    return;
+  }
   cloudSyncReady = true;
   pendingCloudBackup = true;
   syncStateBackupInBackground(true);
@@ -230,7 +245,7 @@ export async function autoSyncFromSheetsOnLoad() {
     if (badge) badge.textContent = "💾 Local Salvo";
   } finally {
     cloudSyncReady = true;
-    if (pendingCloudBackup) {
+    if (pendingCloudBackup && hasMeaningfulLocalData()) {
       scheduleBackgroundBackup();
     }
   }
@@ -345,14 +360,39 @@ export async function confirmResetAll() {
 
 export function copyUpdatedAppsScript() {
   const code = `const HISTORICO_SHEET_NAME = 'Historico_App';
+const SNAPSHOT_COL = 26; // Coluna Z
+const SNAPSHOT_CHUNK_SIZE = 45000;
+const SNAPSHOT_MAX_ROWS = 100;
+
+function readSnapshotState_(histSheet) {
+  const vals = histSheet.getRange(1, SNAPSHOT_COL, SNAPSHOT_MAX_ROWS, 1).getValues();
+  let joined = '';
+  for (let i = 0; i < vals.length; i++) {
+    const part = vals[i][0];
+    if (!part) break;
+    joined += String(part);
+  }
+  if (!joined) return null;
+  try { return JSON.parse(joined); } catch (err) { return null; }
+}
+
+function writeSnapshotState_(histSheet, stateObj) {
+  const raw = JSON.stringify(stateObj);
+  const chunks = [];
+  for (let i = 0; i < raw.length; i += SNAPSHOT_CHUNK_SIZE) {
+    chunks.push([raw.slice(i, i + SNAPSHOT_CHUNK_SIZE)]);
+  }
+  histSheet.getRange(1, SNAPSHOT_COL, SNAPSHOT_MAX_ROWS, 1).clearContent();
+  if (chunks.length > 0) {
+    histSheet.getRange(1, SNAPSHOT_COL, chunks.length, 1).setValues(chunks);
+  }
+}
 
 function doGet(e) {
   try {
     const ss = SpreadsheetApp.getActiveSpreadsheet();
     const histSheet = getOrCreateHistorySheet_(ss);
-    const snapshotRaw = histSheet.getRange('Z1').getValue();
-    let state = null;
-    if (snapshotRaw) { try { state = JSON.parse(snapshotRaw); } catch (err) { state = null; } }
+    const state = readSnapshotState_(histSheet);
 
     const lastRow = histSheet.getLastRow();
     const historyRows = [];
@@ -385,13 +425,13 @@ function doPost(e) {
     if (payload.action === 'resetAll') {
       const lastRow = histSheet.getLastRow();
       if (lastRow > 1) histSheet.getRange(2, 1, lastRow - 1, 10).clearContent();
-      histSheet.getRange('Z1').clearContent();
+      histSheet.getRange(1, SNAPSHOT_COL, SNAPSHOT_MAX_ROWS, 1).clearContent();
       return ContentService.createTextOutput(JSON.stringify({ status: 'ok', reset: true })).setMimeType(ContentService.MimeType.JSON);
     }
 
     const dataFormatada = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'dd/MM/yyyy HH:mm:ss');
     const stateToSave = payload.state || payload;
-    histSheet.getRange('Z1').setValue(JSON.stringify(stateToSave));
+    writeSnapshotState_(histSheet, stateToSave);
 
     const explicitRows = payload.rows || [];
     if (Array.isArray(explicitRows) && explicitRows.length > 0) {
@@ -433,7 +473,7 @@ function getOrCreateHistorySheet_(ss) {
     document.execCommand("copy");
     document.body.removeChild(ta);
   }
-  showToast("📋 Código do Apps Script copiado! Cole em Extensões > Apps Script.");
+  showToast("📋 Código do Apps Script (com suporte a backup ilimitado em Z1:Z100) copiado!");
 }
 
 
@@ -442,16 +482,7 @@ export async function syncStateBackupInBackground(showFeedback = false) {
     pendingCloudBackup = true;
     return;
   }
-  const hasLocalData =
-    Object.keys(appState.logs || {}).length > 0 ||
-    Object.keys(appState.sessions || {}).length > 0 ||
-    (appState.fatigueHistory || []).length > 0 ||
-    (appState.bodyMetrics || []).length > 0 ||
-    Boolean(appState.bodyProfile && appState.bodyProfile.heightCm) ||
-    Object.keys(appState.fatigue || {}).length > 0 ||
-    Object.keys(appState.selectedEquip || {}).length > 0 ||
-    Object.keys(appState.gameWarmupDone || {}).length > 0;
-  if (!hasLocalData) return;
+  if (!hasMeaningfulLocalData()) return;
 
   const url = appState.scriptUrl || DEFAULT_SCRIPT_URL;
   const badge = document.getElementById("syncBadge");
@@ -485,7 +516,10 @@ export async function syncStateBackupInBackground(showFeedback = false) {
       badge.style.borderColor = "#f59e0b";
       badge.style.color = "#fde68a";
     }
-    if (showFeedback) showToast("⚠️ Salvo no aparelho. Sem resposta da planilha no momento.");
+    if (showFeedback) {
+      const detail = (e && e.message && e.message !== "Failed to fetch") ? ` (${e.message.slice(0, 70)})` : "";
+      showToast(`⚠️ Salvo no aparelho. Sem resposta da planilha${detail}`);
+    }
   }
 }
 
@@ -608,6 +642,10 @@ export async function syncToSheets() {
       badge.textContent = "✅ Dia Finalizado & Sync";
       badge.style.borderColor = "#10b981";
       badge.style.color = "#34d399";
+    } else if (badge) {
+      badge.textContent = "⚠️ Erro no Sync (Toque)";
+      badge.style.borderColor = "#f59e0b";
+      badge.style.color = "#fde68a";
     }
   } catch (err) {
     if (badge) {
