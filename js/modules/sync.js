@@ -25,11 +25,103 @@ import { renderGameWarmup } from "./aquecimento.js";
 import { isGameFatigueCheckRequired } from "./fadiga.js";
 import { closeResetAllModal, renderSheetsManager } from "./gerenciar.js";
 import { renderPerformanceTab } from "./desempenho.js";
+import { renderBodyTab } from "./corpo.js";
+import { renderCalendarModal } from "./calendario.js";
 import { switchTab } from "../app.js";
 
 let cloudSyncReady = false;
 let pendingCloudBackup = false;
 let bgBackupTimer = null;
+
+function buildNoCacheUrl(url) {
+  const sep = url.includes("?") ? "&" : "?";
+  return `${url}${sep}_t=${Date.now()}`;
+}
+
+function sessionRichnessScore(s) {
+  if (!s || typeof s !== "object") return 0;
+  let score = 0;
+  if (s.finished) score += 1000;
+  if (s.finishedAt) score += 100;
+  if (Number(s.durationMin) > 0) score += 40;
+  if (Number(s.elapsedSec) > 0) score += 30;
+  if (s.startTime) score += 20;
+  if (s.endTime) score += 20;
+  if (s.timerRunning) score += 10;
+  return score;
+}
+
+function mergeSessions(remoteSessions, localSessions) {
+  const out = {};
+  const keys = new Set([
+    ...Object.keys(remoteSessions || {}),
+    ...Object.keys(localSessions || {})
+  ]);
+  keys.forEach(k => {
+    const r = remoteSessions ? remoteSessions[k] : null;
+    const l = localSessions ? localSessions[k] : null;
+    if (r && !l) { out[k] = Object.assign({}, r); return; }
+    if (l && !r) { out[k] = Object.assign({}, l); return; }
+    if (!r && !l) return;
+
+    const rScore = sessionRichnessScore(r);
+    const lScore = sessionRichnessScore(l);
+
+    let primary = r;
+    let secondary = l;
+    if (lScore > rScore) {
+      primary = l;
+      secondary = r;
+    } else if (lScore === rScore && l.finishedAt && r.finishedAt && String(l.finishedAt) > String(r.finishedAt)) {
+      primary = l;
+      secondary = r;
+    }
+
+    out[k] = {
+      date: primary.date || secondary.date || "",
+      startTime: primary.startTime || secondary.startTime || "",
+      endTime: primary.endTime || secondary.endTime || "",
+      durationMin: primary.durationMin || secondary.durationMin || "",
+      elapsedSec: Math.max(Number(primary.elapsedSec) || 0, Number(secondary.elapsedSec) || 0),
+      timerRunning: Boolean(primary.timerRunning),
+      timerStartedAt: primary.timerStartedAt || 0,
+      finished: Boolean(primary.finished || secondary.finished),
+      finishedAt: primary.finishedAt || secondary.finishedAt || ""
+    };
+  });
+  return out;
+}
+
+function mergeLogs(remoteLogs, localLogs) {
+  const out = {};
+  const keys = new Set([
+    ...Object.keys(remoteLogs || {}),
+    ...Object.keys(localLogs || {})
+  ]);
+  keys.forEach(k => {
+    const r = remoteLogs ? remoteLogs[k] : null;
+    const l = localLogs ? localLogs[k] : null;
+    if (r && !l) { out[k] = Object.assign({}, r); return; }
+    if (l && !r) { out[k] = Object.assign({}, l); return; }
+    if (!r && !l) return;
+
+    const rFilled = (r.done ? 10 : 0) + (r.weight ? 2 : 0) + (r.reps ? 1 : 0);
+    const lFilled = (l.done ? 10 : 0) + (l.weight ? 2 : 0) + (l.reps ? 1 : 0);
+    out[k] = lFilled > rFilled ? Object.assign({}, r, l) : Object.assign({}, l, r);
+  });
+  return out;
+}
+
+function mergeArrayByKey(remoteArr, localArr, keyFn) {
+  const map = new Map();
+  (Array.isArray(localArr) ? localArr : []).forEach(item => {
+    if (item) map.set(keyFn(item), item);
+  });
+  (Array.isArray(remoteArr) ? remoteArr : []).forEach(item => {
+    if (item) map.set(keyFn(item), item);
+  });
+  return Array.from(map.values());
+}
 
 export function scheduleBackgroundBackup() {
   pendingCloudBackup = true;
@@ -53,31 +145,56 @@ export async function autoSyncFromSheetsOnLoad() {
   const badge = document.getElementById("syncBadge");
   if (badge) badge.textContent = "⏳ Buscando Planilha...";
   try {
-    const res = await fetch(url);
+    const res = await fetch(buildNoCacheUrl(url), { cache: "no-store" });
     const data = await res.json();
     if (data.status === "ok") {
       let updated = false;
       if (data.state && typeof data.state === "object") {
-        // Mescla logs e sessões da nuvem sem perder o que foi feito localmente
-        appState.logs = Object.assign({}, data.state.logs || {}, appState.logs || {});
-        appState.sessions = Object.assign({}, data.state.sessions || {}, appState.sessions || {});
-        appState.selectedEquip = Object.assign({}, data.state.selectedEquip || {}, appState.selectedEquip || {});
-        appState.gameWarmupDone = Object.assign({}, data.state.gameWarmupDone || {}, appState.gameWarmupDone || {});
+        // Mescla inteligente: sessões finalizadas e séries preenchidas na nuvem nunca são sobrescritas por objetos locais vazios
+        appState.logs = mergeLogs(data.state.logs, appState.logs);
+        appState.sessions = mergeSessions(data.state.sessions, appState.sessions);
+        appState.selectedEquip = Object.assign({}, appState.selectedEquip || {}, data.state.selectedEquip || {});
+        appState.gameWarmupDone = Object.assign({}, appState.gameWarmupDone || {}, data.state.gameWarmupDone || {});
         if (data.state.fatigue) {
           Object.keys(data.state.fatigue).forEach(k => {
-            if (data.state.fatigue[k] && (!appState.fatigue[k] || !appState.fatigue[k].gameStatus)) {
-              appState.fatigue[k] = Object.assign({}, appState.fatigue[k] || {}, data.state.fatigue[k]);
+            const rf = data.state.fatigue[k];
+            const lf = appState.fatigue[k];
+            if (rf && (!lf || !lf.gameStatus || (rf.gameStatus && !lf.savedAt))) {
+              appState.fatigue[k] = Object.assign({}, lf || {}, rf);
             }
           });
         }
-        if (Array.isArray(data.state.fatigueHistory) && data.state.fatigueHistory.length > (appState.fatigueHistory || []).length) {
-          appState.fatigueHistory = data.state.fatigueHistory;
+        if (Array.isArray(data.state.fatigueHistory) && data.state.fatigueHistory.length > 0) {
+          appState.fatigueHistory = mergeArrayByKey(
+            data.state.fatigueHistory,
+            appState.fatigueHistory,
+            it => it.id || `${it.date}_${it.day || ""}`
+          ).sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")));
         }
-        if (Array.isArray(data.state.bodyMetrics) && data.state.bodyMetrics.length > (appState.bodyMetrics || []).length) {
-          appState.bodyMetrics = data.state.bodyMetrics;
+        if (Array.isArray(data.state.bodyMetrics) && data.state.bodyMetrics.length > 0) {
+          appState.bodyMetrics = mergeArrayByKey(
+            data.state.bodyMetrics,
+            appState.bodyMetrics,
+            it => it.id || it.date
+          ).sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")));
         }
         if (data.state.bodyProfile && data.state.bodyProfile.heightCm && !appState.bodyProfile.heightCm) {
           appState.bodyProfile.heightCm = data.state.bodyProfile.heightCm;
+        }
+        if (data.state.customExercises && typeof data.state.customExercises === "object") {
+          ["seg", "ter", "qui", "sex"].forEach(d => {
+            const remList = data.state.customExercises[d] || [];
+            const locList = (appState.customExercises && appState.customExercises[d]) || [];
+            if (remList.length > 0) {
+              appState.customExercises[d] = mergeArrayByKey(remList, locList, ex => ex.id);
+            }
+          });
+        }
+        if (Array.isArray(data.state.deletedExerciseIds) && data.state.deletedExerciseIds.length > 0) {
+          appState.deletedExerciseIds = Array.from(new Set([
+            ...(appState.deletedExerciseIds || []),
+            ...data.state.deletedExerciseIds
+          ]));
         }
         updated = true;
       }
@@ -89,14 +206,25 @@ export async function autoSyncFromSheetsOnLoad() {
       if (updated) {
         saveState(false);
         renderAll();
-              renderGameWarmup();
-        if (!document.getElementById("tab-desempenho").classList.contains("hidden")) renderPerformanceTab();
+        renderGameWarmup();
+        const perfTab = document.getElementById("tab-desempenho");
+        if (perfTab && !perfTab.classList.contains("hidden")) renderPerformanceTab();
+        const bodyTab = document.getElementById("tab-corpo");
+        if (bodyTab && !bodyTab.classList.contains("hidden")) renderBodyTab();
+        const sheetsTab = document.getElementById("tab-sheets");
+        if (sheetsTab && !sheetsTab.classList.contains("hidden")) renderSheetsManager();
+        const calModal = document.getElementById("calendarModal");
+        if (calModal && !calModal.classList.contains("hidden")) renderCalendarModal();
       }
       if (badge) {
         badge.textContent = "✅ Planilha Sincronizada";
         badge.style.borderColor = "#10b981";
         badge.style.color = "#34d399";
       }
+    } else if (badge) {
+      badge.textContent = "⚠️ Sync Offline (Toque)";
+      badge.style.borderColor = "#f59e0b";
+      badge.style.color = "#fde68a";
     }
   } catch (e) {
     if (badge) badge.textContent = "💾 Local Salvo";
@@ -136,6 +264,19 @@ export function importSheetHistoryRows(rows) {
     const sess = ensureSessionObj(w, dKey);
     if (!sess.date && isoDate) sess.date = isoDate;
     if (rawDay.includes("FINALIZADO")) sess.finished = true;
+
+    const notesStr = String(r.notes || "");
+    if (notesStr) {
+      const mHora = notesStr.match(/Hora:\s*(\d{2}:\d{2})-(\d{2}:\d{2})/);
+      if (mHora) {
+        if (!sess.startTime) sess.startTime = mHora[1];
+        if (!sess.endTime) sess.endTime = mHora[2];
+      }
+      const mDur = notesStr.match(/Dura[çc][ãa]o:\s*(\d+)\s*min/i);
+      if (mDur && !sess.durationMin) {
+        sess.durationMin = Number(mDur[1]);
+      }
+    }
 
     // Reconstrói séries (peso e reps) se não existirem no aparelho
     const exName = String(r.exercise || "").trim();
@@ -482,7 +623,7 @@ export async function pingSheets() {
   const el = document.getElementById("pingStatus");
   if (el) el.textContent = "⏳ Testando conexão...";
   try {
-    const res = await fetch(appState.scriptUrl || DEFAULT_SCRIPT_URL);
+    const res = await fetch(buildNoCacheUrl(appState.scriptUrl || DEFAULT_SCRIPT_URL), { cache: "no-store" });
     const data = await res.json();
     if (el) el.textContent = data.status === "ok" ? "✅ Conexão OK às " + getNowTimeStr() : "⚠️ Erro: " + (data.message || "Desconhecido");
   } catch (e) {
@@ -495,15 +636,19 @@ export async function restoreFromSheets() {
   const el = document.getElementById("pingStatus");
   if (el) el.textContent = "⏳ Buscando backup (Z1)...";
   try {
-    const res = await fetch(appState.scriptUrl || DEFAULT_SCRIPT_URL);
+    const res = await fetch(buildNoCacheUrl(appState.scriptUrl || DEFAULT_SCRIPT_URL), { cache: "no-store" });
     const data = await res.json();
     if (data.status === "ok" && data.state) {
       Object.assign(appState, data.state);
       appState.currentWeek = getIsoWeekNumber(new Date());
+      if (Array.isArray(data.historyRows) && data.historyRows.length > 0) {
+        importSheetHistoryRows(data.historyRows);
+      }
       migrateLegacyWeeksByDate();
       saveState(false);
       renderAll();
-          renderGameWarmup();
+      renderGameWarmup();
+      renderSheetsManager();
       if (el) el.textContent = "✅ Backup restaurado com sucesso!";
     } else if (el) {
       el.textContent = "ℹ️ Nenhum backup encontrado em Z1.";
@@ -541,4 +686,3 @@ export function copyWhatsappSummary() {
   }
   showToast("📋 Resumo copiado para a área de transferência!");
 }
-
