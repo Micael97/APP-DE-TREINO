@@ -5,6 +5,17 @@ import { BIOMECH_PROFILES, WARMUP_BIOMECH } from "../data/anatomia-dados.js";
 import { getEquipIllustType, buildEquipmentSvg, getHowToSteps } from "../data/equipamentos.js";
 import { appState, getDayExercises, getOptionsForEx, getActiveOption } from "../state.js";
 import { selectEquipment } from "./treino.js";
+import { mountMuscle3D, unmountMuscle3D, setMuscle3DView } from "./anatomia3d.js";
+
+let howToVisualMode = "3d"; // "3d" ou "2d"
+let lastHowToOpts = null;
+if (typeof window !== "undefined") {
+  window.setMuscle3DView = setMuscle3DView;
+  window.toggleHowToVisualMode = () => {
+    howToVisualMode = howToVisualMode === "3d" ? "2d" : "3d";
+    if (lastHowToOpts) renderHowToModalContent(lastHowToOpts);
+  };
+}
 
 let muscleAnimRafId = null;
 let muscleAnimPlaying = true;
@@ -103,6 +114,7 @@ export function buildDualBodySvgHtml() {
 
 
 export function renderMuscleModalContent(profile, pillsHtml) {
+  unmountMuscle3D();
   currentModalProfile = profile;
   const body = document.getElementById("muscleModalBody");
   const modeTabsHtml = `
@@ -464,6 +476,8 @@ export function switchMuscleModalMode(mode) {
 
 export function renderHowToModalContent(opts) {
   stopMuscleAnimLoop();
+  unmountMuscle3D();
+  lastHowToOpts = opts;
   const body = document.getElementById("muscleModalBody");
   const modeTabs = `
     <div class="modal-mode-tabs">
@@ -475,13 +489,41 @@ export function renderHowToModalContent(opts) {
   `).join("");
   const ytHtml = opts.yt ? `<a class="yt-btn" style="display:inline-flex; justify-content:center; width:100%; margin-top:8px; padding:9px 12px; font-size:0.78rem;" href="https://www.youtube.com/results?search_query=${encodeURIComponent(opts.yt)}" target="_blank" rel="noopener">▶ Ver "${opts.equipLabel}" no YouTube</a>` : "";
 
+  const is3D = howToVisualMode === "3d";
+  const visualHtml = is3D ? `
+    <div style="width:100%; position:relative;">
+      <div id="m3dStatusBadge" style="font-size:0.70rem; color:#93c5fd; font-weight:700; text-align:center; margin-bottom:6px;">⏳ Carregando anatomia 3D realista...</div>
+      <div id="muscle3dMount" style="width:100%; height:300px; border-radius:12px; overflow:hidden; border:1px solid #334155; background:#0b1220; touch-action:none;"></div>
+      <div style="display:flex; justify-content:center; gap:10px; flex-wrap:wrap; margin-top:7px; font-size:0.68rem; font-weight:700;">
+        <span style="color:#f87171;">🔴 Foco Principal</span>
+        <span style="color:#fbbf24;">🟡 Sinergista</span>
+        <span style="color:#38bdf8;">🔵 Estabilizador</span>
+      </div>
+      <div style="display:flex; justify-content:center; gap:6px; flex-wrap:wrap; margin-top:8px;">
+        <button type="button" class="anat-pill-btn active" onclick="setMuscle3DView('focus')">🎯 Focar Músculo</button>
+        <button type="button" class="anat-pill-btn" onclick="setMuscle3DView('front')">👤 Frente</button>
+        <button type="button" class="anat-pill-btn" onclick="setMuscle3DView('back')">🔄 Costas</button>
+        <button type="button" id="m3dRotateBtn" class="anat-pill-btn" onclick="setMuscle3DView('rotate')">▶ Girar 360°</button>
+        <button type="button" class="anat-pill-btn" onclick="toggleHowToVisualMode()">📐 Ver Desenho 2D</button>
+      </div>
+      <div style="font-size:0.62rem; color:#64748b; text-align:center; margin-top:5px;">Anatomia 3D: BodyParts3D / Kinetic Atlas (CC BY 4.0)</div>
+    </div>
+  ` : `
+    <div style="width:100%;">
+      ${buildEquipmentSvg(opts.illustType, opts.equipLabel)}
+      <div style="display:flex; justify-content:center; margin-top:8px;">
+        <button type="button" class="anat-pill-btn active" onclick="toggleHowToVisualMode()">🧬 Voltar ao Sistema Muscular 3D</button>
+      </div>
+    </div>
+  `;
+
   body.innerHTML = `
     ${opts.pillsHtml || ""}
     ${modeTabs}
     ${opts.varPickerHtml || ""}
     <div class="equip-guide-grid">
       <div class="equip-illust-box">
-        ${buildEquipmentSvg(opts.illustType, opts.equipLabel)}
+        ${visualHtml}
         <div class="equip-tag-pill">❚█══█❚ ${opts.equipLabel}</div>
         ${ytHtml}
       </div>
@@ -491,6 +533,10 @@ export function renderHowToModalContent(opts) {
       </div>
     </div>
   `;
+
+  if (is3D) {
+    requestAnimationFrame(() => mountMuscle3D("muscle3dMount", opts.profile || null));
+  }
 }
 
 
@@ -519,6 +565,18 @@ export function openMuscleModalForEx(exId, mode, forcedOptId) {
       </div>
     </div>` : "";
 
+  let profile = getBiomechProfileForExercise(ex);
+  if (activeOpt && activeOpt.id === "sex_cad_abd") {
+    profile = {
+      ...profile,
+      agonists: ["glutes"],
+      synergists: ["core"],
+      antagonists: ["adductors"],
+      agonistText: "Glúteo Médio e Mínimo (Abdutores do Quadril) — estabilizam o joelho nas mudanças de direção do society.",
+      antagonistText: "Adutores da Virilha — alongam enquanto o quadril abre."
+    };
+  }
+
   if (activeMode === "howto") {
     document.getElementById("muscleModalTitle").textContent = `🏋️ Como Fazer`;
     document.getElementById("muscleModalSub").textContent = activeOpt ? activeOpt.label : ex.sheetName;
@@ -528,20 +586,10 @@ export function openMuscleModalForEx(exId, mode, forcedOptId) {
       illustType: getEquipIllustType(ex, activeOpt),
       equipLabel: (activeOpt ? activeOpt.label : ex.sheetName),
       steps: getHowToSteps(ex, activeOpt, null),
-      yt: activeOpt ? activeOpt.yt : ex.sheetName
+      yt: activeOpt ? activeOpt.yt : ex.sheetName,
+      profile
     });
   } else {
-    let profile = getBiomechProfileForExercise(ex);
-    if (activeOpt && activeOpt.id === "sex_cad_abd") {
-      profile = {
-        ...profile,
-        agonists: ["glutes"],
-        synergists: ["core"],
-        antagonists: ["adductors"],
-        agonistText: "Glúteo Médio e Mínimo (Abdutores do Quadril) — estabilizam o joelho nas mudanças de direção do society.",
-        antagonistText: "Adutores da Virilha — alongam enquanto o quadril abre."
-      };
-    }
     document.getElementById("muscleModalTitle").textContent = `🧬 ${ex.muscleGroup}`;
     document.getElementById("muscleModalSub").textContent = activeOpt ? activeOpt.label : ex.sheetName;
     renderMuscleModalContent(profile, pillsHtml + varPickerHtml);
@@ -604,6 +652,7 @@ export function openMuscleModalForDay(mode) {
 
 export function closeMuscleModal() {
   stopMuscleAnimLoop();
+  unmountMuscle3D();
   document.getElementById("muscleModal").classList.add("hidden");
 }
 
@@ -624,6 +673,7 @@ export function openMuscleModalForWarmupItem(itemId, mode) {
   `).join("")}</div>`;
 
   if (activeMode === "howto") {
+    const warmProfile = WARMUP_BIOMECH[item.id] || BIOMECH_PROFILES.ter_mob;
     document.getElementById("muscleModalTitle").textContent = `🏃🏻‍♂️ Como Fazer — Aquecimento`;
     document.getElementById("muscleModalSub").textContent = item.name;
     renderHowToModalContent({
@@ -631,7 +681,8 @@ export function openMuscleModalForWarmupItem(itemId, mode) {
       illustType: getEquipIllustType({ id: item.id, sheetName: item.name }, null),
       equipLabel: item.muscle,
       steps: getHowToSteps(null, null, item),
-      yt: item.yt
+      yt: item.yt,
+      profile: warmProfile
     });
   } else {
     const profile = WARMUP_BIOMECH[item.id] || BIOMECH_PROFILES.ter_mob;
