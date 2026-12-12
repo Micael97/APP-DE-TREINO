@@ -1,0 +1,544 @@
+// Sincronização com Google Sheets / Apps Script, backup em nuvem, reset remoto e resumo WhatsApp
+import { DEFAULT_SCRIPT_URL } from "../config.js";
+import { WORKOUT_DB } from "../data/treinos.js";
+import {
+  appState,
+  getIsoWeekNumber,
+  getIsoWeekFromIsoStr,
+  getTodayIso,
+  getNowTimeStr,
+  formatDateBr,
+  getSessionKey,
+  ensureSessionObj,
+  ensureFatigueObj,
+  getDayExercises,
+  getOptionsForEx,
+  getActiveOption,
+  getEffectiveExerciseConfig,
+  getLogKey,
+  migrateLegacyWeeksByDate,
+  saveState,
+  showToast
+} from "../state.js";
+import { renderAll, getCurrentWorkoutElapsedSec } from "./treino.js";
+import { renderGameWarmup } from "./aquecimento.js";
+import { isGameFatigueCheckRequired } from "./fadiga.js";
+import { closeResetAllModal, renderSheetsManager } from "./gerenciar.js";
+import { renderPerformanceTab } from "./desempenho.js";
+import { switchTab } from "../app.js";
+
+let cloudSyncReady = false;
+let pendingCloudBackup = false;
+let bgBackupTimer = null;
+
+export function scheduleBackgroundBackup() {
+  pendingCloudBackup = true;
+  if (!cloudSyncReady) return;
+  clearTimeout(bgBackupTimer);
+  bgBackupTimer = setTimeout(() => {
+    syncStateBackupInBackground();
+  }, 1200);
+}
+
+
+export function forceCloudSyncNow() {
+  cloudSyncReady = true;
+  pendingCloudBackup = true;
+  syncStateBackupInBackground(true);
+}
+
+
+export async function autoSyncFromSheetsOnLoad() {
+  const url = appState.scriptUrl || DEFAULT_SCRIPT_URL;
+  const badge = document.getElementById("syncBadge");
+  if (badge) badge.textContent = "⏳ Buscando Planilha...";
+  try {
+    const res = await fetch(url);
+    const data = await res.json();
+    if (data.status === "ok") {
+      let updated = false;
+      if (data.state && typeof data.state === "object") {
+        // Mescla logs e sessões da nuvem sem perder o que foi feito localmente
+        appState.logs = Object.assign({}, data.state.logs || {}, appState.logs || {});
+        appState.sessions = Object.assign({}, data.state.sessions || {}, appState.sessions || {});
+        appState.selectedEquip = Object.assign({}, data.state.selectedEquip || {}, appState.selectedEquip || {});
+        appState.gameWarmupDone = Object.assign({}, data.state.gameWarmupDone || {}, appState.gameWarmupDone || {});
+        if (data.state.fatigue) {
+          Object.keys(data.state.fatigue).forEach(k => {
+            if (data.state.fatigue[k] && (!appState.fatigue[k] || !appState.fatigue[k].gameStatus)) {
+              appState.fatigue[k] = Object.assign({}, appState.fatigue[k] || {}, data.state.fatigue[k]);
+            }
+          });
+        }
+        if (Array.isArray(data.state.fatigueHistory) && data.state.fatigueHistory.length > (appState.fatigueHistory || []).length) {
+          appState.fatigueHistory = data.state.fatigueHistory;
+        }
+        if (Array.isArray(data.state.bodyMetrics) && data.state.bodyMetrics.length > (appState.bodyMetrics || []).length) {
+          appState.bodyMetrics = data.state.bodyMetrics;
+        }
+        if (data.state.bodyProfile && data.state.bodyProfile.heightCm && !appState.bodyProfile.heightCm) {
+          appState.bodyProfile.heightCm = data.state.bodyProfile.heightCm;
+        }
+        updated = true;
+      }
+      if (Array.isArray(data.historyRows) && data.historyRows.length > 0) {
+        importSheetHistoryRows(data.historyRows);
+        updated = true;
+      }
+      migrateLegacyWeeksByDate();
+      if (updated) {
+        saveState(false);
+        renderAll();
+              renderGameWarmup();
+        if (!document.getElementById("tab-desempenho").classList.contains("hidden")) renderPerformanceTab();
+      }
+      if (badge) {
+        badge.textContent = "✅ Planilha Sincronizada";
+        badge.style.borderColor = "#10b981";
+        badge.style.color = "#34d399";
+      }
+    }
+  } catch (e) {
+    if (badge) badge.textContent = "💾 Local Salvo";
+  } finally {
+    cloudSyncReady = true;
+    if (pendingCloudBackup) {
+      scheduleBackgroundBackup();
+    }
+  }
+}
+
+
+export function importSheetHistoryRows(rows) {
+  const dayMap = { "SEGUNDA": "seg", "TERCA": "ter", "TERÇA": "ter", "QUINTA": "qui", "SEXTA": "sex" };
+  rows.forEach(r => {
+    const rawDay = String(r.day || "").toUpperCase();
+    let dKey = null;
+    Object.keys(dayMap).forEach(k => { if (rawDay.includes(k)) dKey = dayMap[k]; });
+    if (!dKey) return;
+
+    let isoDate = "";
+    if (r.date) {
+      const sDate = String(r.date);
+      const mBr = sDate.match(/(\d{2})\/(\d{2})\/(\d{4})/);
+      const mIso = sDate.match(/(\d{4}-\d{2}-\d{2})/);
+      if (mBr) isoDate = `${mBr[3]}-${mBr[2]}-${mBr[1]}`;
+      else if (mIso) isoDate = mIso[1];
+    }
+
+    let w = Number(r.week) || 1;
+    if (isoDate && w <= 4) {
+      const realW = getIsoWeekFromIsoStr(isoDate);
+      if (realW > 4) w = realW;
+    }
+    if (w < 1 || w > 53) return;
+
+    const sess = ensureSessionObj(w, dKey);
+    if (!sess.date && isoDate) sess.date = isoDate;
+    if (rawDay.includes("FINALIZADO")) sess.finished = true;
+
+    // Reconstrói séries (peso e reps) se não existirem no aparelho
+    const exName = String(r.exercise || "").trim();
+    const setNum = Number(r.set) || 0;
+    const weightStr = String(r.weight || "");
+    if (exName && setNum > 0 && weightStr && weightStr !== "Mobilidade" && exName !== "Resumo da Sessão") {
+      const exMatch = getDayExercises(dKey).find(e => e.sheetName === exName || exName.includes(e.sheetName));
+      if (exMatch) {
+        const wNumMatch = weightStr.match(/^([\d.,]+)/);
+        const wNum = wNumMatch ? wNumMatch[1].replace(",", ".") : "";
+        const optLabelMatch = weightStr.match(/\[(.+)\]/);
+        const allOpts = getOptionsForEx(exMatch);
+        const matchedOpt = (optLabelMatch && allOpts.find(o => o.label === optLabelMatch[1])) || allOpts[0];
+        if (matchedOpt) {
+          const lk = getLogKey(w, dKey, exMatch.id, matchedOpt.id, setNum);
+          if (!appState.logs[lk]) {
+            appState.logs[lk] = {
+              week: w, day: WORKOUT_DB[dKey].name, exercise: exMatch.sheetName,
+              equipment: matchedOpt.label, set: setNum,
+              weight: wNum, reps: String(r.reps || ""), rir: String(r.rir || exMatch.rir), done: true
+            };
+          }
+        }
+      }
+    }
+  });
+}
+
+
+export async function confirmResetAll() {
+  closeResetAllModal();
+  const url = appState.scriptUrl || DEFAULT_SCRIPT_URL;
+  const badge = document.getElementById("syncBadge");
+  if (badge) badge.textContent = "⏳ Zerando...";
+
+  appState.logs = {};
+  appState.sessions = {};
+  appState.gameWarmupDone = {};
+  appState.fatigue = {};
+  appState.fatigueHistory = [];
+  ensureFatigueObj(appState.currentWeek, appState.fatigueContextDay);
+  saveState(false);
+  renderAll();
+  renderSheetsManager();
+  renderPerformanceTab();
+  renderGameWarmup();
+
+  try {
+    await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify({ action: "resetAll", state: appState })
+    });
+    if (badge) {
+      badge.textContent = "✅ Tudo Zerado";
+      badge.style.borderColor = "#10b981";
+      badge.style.color = "#34d399";
+    }
+    showToast("🧹 App e planilha zerados com sucesso!");
+  } catch (e) {
+    if (badge) badge.textContent = "💾 App Zerado (Local)";
+    showToast("🧹 App zerado localmente. Verifique a conexão com o Apps Script.");
+  }
+}
+
+
+export function copyUpdatedAppsScript() {
+  const code = `const HISTORICO_SHEET_NAME = 'Historico_App';
+
+function doGet(e) {
+  try {
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const histSheet = getOrCreateHistorySheet_(ss);
+    const snapshotRaw = histSheet.getRange('Z1').getValue();
+    let state = null;
+    if (snapshotRaw) { try { state = JSON.parse(snapshotRaw); } catch (err) { state = null; } }
+
+    const lastRow = histSheet.getLastRow();
+    const historyRows = [];
+    if (lastRow > 1) {
+      const vals = histSheet.getRange(2, 1, lastRow - 1, 10).getValues();
+      vals.forEach(function(r) {
+        if (r[0] || r[2]) {
+          historyRows.push({ date: r[0], week: r[1], day: r[2], lombarMode: r[3], exercise: r[4], set: r[5], weight: r[6], reps: r[7], rir: r[8], notes: r[9] });
+        }
+      });
+    }
+
+    return ContentService.createTextOutput(JSON.stringify({
+      status: 'ok', updatedAt: new Date().toISOString(), state: state, historyRows: historyRows
+    })).setMimeType(ContentService.MimeType.JSON);
+  } catch (error) {
+    return ContentService.createTextOutput(JSON.stringify({ status: 'error', message: error.toString() })).setMimeType(ContentService.MimeType.JSON);
+  }
+}
+
+function doPost(e) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    if (!e || !e.postData || !e.postData.contents) throw new Error('Payload vazio.');
+    const payload = JSON.parse(e.postData.contents);
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const histSheet = getOrCreateHistorySheet_(ss);
+
+    if (payload.action === 'resetAll') {
+      const lastRow = histSheet.getLastRow();
+      if (lastRow > 1) histSheet.getRange(2, 1, lastRow - 1, 10).clearContent();
+      histSheet.getRange('Z1').clearContent();
+      return ContentService.createTextOutput(JSON.stringify({ status: 'ok', reset: true })).setMimeType(ContentService.MimeType.JSON);
+    }
+
+    const dataFormatada = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'dd/MM/yyyy HH:mm:ss');
+    const stateToSave = payload.state || payload;
+    histSheet.getRange('Z1').setValue(JSON.stringify(stateToSave));
+
+    const explicitRows = payload.rows || [];
+    if (Array.isArray(explicitRows) && explicitRows.length > 0) {
+      const valuesToAppend = explicitRows.map(function(item) {
+        return [
+          item.date || dataFormatada, item.week || payload.week || 1, item.day || payload.day || '-',
+          item.lombarMode ? 'Lombar Safe ON' : 'Padrão', item.exercise || '-', item.set || '-',
+          item.weight || '-', item.reps || '-', item.rir || '-', item.notes || '-'
+        ];
+      });
+      histSheet.getRange(histSheet.getLastRow() + 1, 1, valuesToAppend.length, 10).setValues(valuesToAppend);
+    }
+    return ContentService.createTextOutput(JSON.stringify({ status: 'ok', timestamp: dataFormatada })).setMimeType(ContentService.MimeType.JSON);
+  } catch (error) {
+    return ContentService.createTextOutput(JSON.stringify({ status: 'error', message: error.toString() })).setMimeType(ContentService.MimeType.JSON);
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function getOrCreateHistorySheet_(ss) {
+  let sheet = ss.getSheetByName(HISTORICO_SHEET_NAME);
+  if (!sheet) {
+    sheet = ss.insertSheet(HISTORICO_SHEET_NAME);
+    const headers = ['Data / Hora','Semana','Treino / Dia','Modo Lombar','Exercício','Série','Carga (kg)','Repetições','RIR','Observações / Status Lombar'];
+    sheet.getRange(1, 1, 1, headers.length).setValues([headers]).setBackground('#1B365D').setFontColor('#FFFFFF').setFontWeight('bold');
+    sheet.setFrozenRows(1);
+    sheet.getRange('Y1').setValue('SNAPSHOT_JSON_BACKUP ->');
+  }
+  return sheet;
+}`;
+  try {
+    navigator.clipboard.writeText(code);
+  } catch (e) {
+    const ta = document.createElement("textarea");
+    ta.value = code;
+    document.body.appendChild(ta);
+    ta.select();
+    document.execCommand("copy");
+    document.body.removeChild(ta);
+  }
+  showToast("📋 Código do Apps Script copiado! Cole em Extensões > Apps Script.");
+}
+
+
+export async function syncStateBackupInBackground(showFeedback = false) {
+  if (!cloudSyncReady) {
+    pendingCloudBackup = true;
+    return;
+  }
+  const hasLocalData =
+    Object.keys(appState.logs || {}).length > 0 ||
+    Object.keys(appState.sessions || {}).length > 0 ||
+    (appState.fatigueHistory || []).length > 0 ||
+    (appState.bodyMetrics || []).length > 0 ||
+    Boolean(appState.bodyProfile && appState.bodyProfile.heightCm) ||
+    Object.keys(appState.fatigue || {}).length > 0 ||
+    Object.keys(appState.selectedEquip || {}).length > 0 ||
+    Object.keys(appState.gameWarmupDone || {}).length > 0;
+  if (!hasLocalData) return;
+
+  const url = appState.scriptUrl || DEFAULT_SCRIPT_URL;
+  const badge = document.getElementById("syncBadge");
+  if (badge) {
+    badge.textContent = "⏳ Sincronizando...";
+    badge.style.borderColor = "#3b82f6";
+    badge.style.color = "#93c5fd";
+  }
+
+  try {
+    const res = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify({ week: appState.currentWeek, rows: [], state: appState })
+    });
+    const data = await res.json();
+    if (data.status === "ok") {
+      pendingCloudBackup = false;
+      if (badge) {
+        badge.textContent = "✅ Sincronizado";
+        badge.style.borderColor = "#10b981";
+        badge.style.color = "#34d399";
+      }
+      if (showFeedback) showToast("✅ Dados sincronizados com a planilha!");
+    } else {
+      throw new Error(data.message || "Erro na resposta");
+    }
+  } catch (e) {
+    if (badge) {
+      badge.textContent = "⚠️ Sync Offline (Toque)";
+      badge.style.borderColor = "#f59e0b";
+      badge.style.color = "#fde68a";
+    }
+    if (showFeedback) showToast("⚠️ Salvo no aparelho. Sem resposta da planilha no momento.");
+  }
+}
+
+
+export function saveScriptUrl() {
+  appState.scriptUrl = document.getElementById("scriptUrlInput").value.trim() || DEFAULT_SCRIPT_URL;
+  saveState(false);
+}
+
+
+export async function syncToSheets() {
+  const checkGame = isGameFatigueCheckRequired();
+  if (checkGame.required) {
+    showToast("🚨 Preencha o status obrigatório do jogo na aba 🔋 Fadiga antes de finalizar!");
+    switchTab("fadiga");
+    return;
+  }
+
+  const badge = document.getElementById("syncBadge");
+  if (badge) badge.textContent = "⏳ Finalizando...";
+  const url = appState.scriptUrl || DEFAULT_SCRIPT_URL;
+
+  const sess = ensureSessionObj(appState.currentWeek, appState.currentDay);
+  if (sess.timerRunning) {
+    sess.elapsedSec = getCurrentWorkoutElapsedSec(sess);
+    sess.timerRunning = false;
+    sess.timerStartedAt = 0;
+  }
+  sess.date = document.getElementById("sessionDateInput").value || sess.date || getTodayIso();
+  sess.startTime = document.getElementById("sessionTimeInput").value || sess.startTime || getNowTimeStr();
+  sess.endTime = getNowTimeStr();
+
+  const durVal = document.getElementById("sessionDurationInput").value;
+  if (durVal !== "") sess.durationMin = Number(durVal);
+  else if (sess.elapsedSec > 0) sess.durationMin = Math.max(1, Math.round(sess.elapsedSec / 60));
+  else if (!sess.durationMin) sess.durationMin = 50;
+
+  sess.finished = true;
+  sess.finishedAt = new Date().toISOString();
+
+  saveState(false);
+  renderAll();
+  showToast(`✅ DIA FINALIZADO! (${formatDateBr(sess.date)} • ${sess.startTime} • ${sess.durationMin} min)`);
+
+  const dayObj = WORKOUT_DB[appState.currentDay];
+  const f = ensureFatigueObj(appState.currentWeek, appState.currentDay);
+  const metaNote = `Data: ${formatDateBr(sess.date)} | Hora: ${sess.startTime}-${sess.endTime} | Duração: ${sess.durationMin}min | Jogo: ${f.gameStatus || 'N/A'} | DIA FINALIZADO`;
+  const rows = [];
+
+  getDayExercises(appState.currentDay).forEach(ex => {
+    if (ex.id.endsWith("_mob")) {
+      getOptionsForEx(ex).forEach(opt => {
+        for (let s = 1; s <= 3; s++) {
+          const entry = appState.logs[getLogKey(appState.currentWeek, appState.currentDay, ex.id, opt.id, s)];
+          if (entry && entry.done) {
+            rows.push({
+              week: appState.currentWeek,
+              day: dayObj.name + " [DIA FINALIZADO]",
+              date: sess.date,
+              startTime: sess.startTime,
+              endTime: sess.endTime,
+              durationMin: sess.durationMin,
+              lombarMode: appState.lombarSafe,
+              exercise: opt.label,
+              set: s,
+              weight: "Mobilidade",
+              reps: ex.reps,
+              rir: "-",
+              notes: `Mobilidade Concluída | ${metaNote}`
+            });
+          }
+        }
+      });
+      return;
+    }
+    const effCfg = getEffectiveExerciseConfig(ex, appState.currentWeek, appState.currentDay);
+    const activeOpt = effCfg.activeOpt;
+    for (let s = 1; s <= effCfg.effectiveSets; s++) {
+      const entry = appState.logs[getLogKey(appState.currentWeek, appState.currentDay, ex.id, activeOpt.id, s)];
+      if (entry && (entry.weight || entry.reps || entry.done)) {
+        rows.push({
+          week: appState.currentWeek,
+          day: dayObj.name + " [DIA FINALIZADO]",
+          date: sess.date,
+          startTime: sess.startTime,
+          endTime: sess.endTime,
+          durationMin: sess.durationMin,
+          lombarMode: appState.lombarSafe,
+          exercise: ex.sheetName,
+          set: s,
+          weight: (entry.weight || "0") + " [" + activeOpt.label + "]",
+          reps: entry.reps || "-",
+          rir: effCfg.effectiveRir,
+          notes: `Aparelho: ${activeOpt.label} | ${metaNote} | Lombar: ${appState.lombarPattern}`
+        });
+      }
+    }
+  });
+
+  if (rows.length === 0) {
+    rows.push({
+      week: appState.currentWeek, day: dayObj.name + " [DIA FINALIZADO]",
+      date: sess.date, startTime: sess.startTime, endTime: sess.endTime, durationMin: sess.durationMin,
+      lombarMode: appState.lombarSafe, exercise: "Resumo da Sessão", set: 1, weight: "0", reps: "-", rir: "-", notes: metaNote
+    });
+  }
+
+  try {
+    const res = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify({
+        week: appState.currentWeek, day: dayObj.name, dayStatus: "DIA FINALIZADO",
+        sessionDate: sess.date, sessionStartTime: sess.startTime, sessionEndTime: sess.endTime, sessionDurationMin: sess.durationMin,
+        lombarMode: appState.lombarSafe, rows, fatigue: f, state: appState
+      })
+    });
+    const data = await res.json();
+    if (data.status === "ok" && badge) {
+      badge.textContent = "✅ Dia Finalizado & Sync";
+      badge.style.borderColor = "#10b981";
+      badge.style.color = "#34d399";
+    }
+  } catch (err) {
+    if (badge) {
+      badge.textContent = "✅ Dia Finalizado (Local)";
+      badge.style.borderColor = "#10b981";
+      badge.style.color = "#34d399";
+    }
+  }
+}
+
+
+export async function pingSheets() {
+  const el = document.getElementById("pingStatus");
+  if (el) el.textContent = "⏳ Testando conexão...";
+  try {
+    const res = await fetch(appState.scriptUrl || DEFAULT_SCRIPT_URL);
+    const data = await res.json();
+    if (el) el.textContent = data.status === "ok" ? "✅ Conexão OK às " + getNowTimeStr() : "⚠️ Erro: " + (data.message || "Desconhecido");
+  } catch (e) {
+    if (el) el.textContent = "❌ Falha na conexão. Verifique a implantação do Apps Script.";
+  }
+}
+
+
+export async function restoreFromSheets() {
+  const el = document.getElementById("pingStatus");
+  if (el) el.textContent = "⏳ Buscando backup (Z1)...";
+  try {
+    const res = await fetch(appState.scriptUrl || DEFAULT_SCRIPT_URL);
+    const data = await res.json();
+    if (data.status === "ok" && data.state) {
+      Object.assign(appState, data.state);
+      appState.currentWeek = getIsoWeekNumber(new Date());
+      migrateLegacyWeeksByDate();
+      saveState(false);
+      renderAll();
+          renderGameWarmup();
+      if (el) el.textContent = "✅ Backup restaurado com sucesso!";
+    } else if (el) {
+      el.textContent = "ℹ️ Nenhum backup encontrado em Z1.";
+    }
+  } catch (e) {
+    if (el) el.textContent = "❌ Erro ao restaurar da planilha.";
+  }
+}
+
+
+export function copyWhatsappSummary() {
+  const dayObj = WORKOUT_DB[appState.currentDay];
+  const sess = ensureSessionObj(appState.currentWeek, appState.currentDay);
+  let txt = `*${dayObj.name} - S${appState.currentWeek}*\n`;
+  txt += `Status: ${sess.finished ? "✅ DIA FINALIZADO" : "Em andamento"}\n`;
+  txt += `Data: ${formatDateBr(sess.date || getTodayIso())} | Hora: ${sess.startTime || "--:--"} | Duração: ${sess.durationMin || 0} min\n\n`;
+  getDayExercises(appState.currentDay).forEach(ex => {
+    const activeOpt = getActiveOption(ex);
+    const setsArr = [];
+    for (let s = 1; s <= ex.sets; s++) {
+      const entry = appState.logs[getLogKey(appState.currentWeek, appState.currentDay, ex.id, activeOpt.id, s)];
+      if (entry && (entry.weight || entry.reps)) setsArr.push(`${entry.weight || 0}kg x ${entry.reps || ex.reps}`);
+    }
+    if (setsArr.length) txt += `• *${activeOpt.label}:* ${setsArr.join(" | ")}\n`;
+  });
+  try {
+    navigator.clipboard.writeText(txt);
+  } catch (e) {
+    const ta = document.createElement("textarea");
+    ta.value = txt;
+    document.body.appendChild(ta);
+    ta.select();
+    document.execCommand("copy");
+    document.body.removeChild(ta);
+  }
+  showToast("📋 Resumo copiado para a área de transferência!");
+}
+

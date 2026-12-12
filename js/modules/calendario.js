@@ -1,0 +1,175 @@
+// Modal de calendário semanal/mensal e navegação rápida para treinos e aquecimentos
+import {
+  appState,
+  CURRENT_CAL_WEEK,
+  getIsoWeekNumber,
+  getIsoWeekFromIsoStr,
+  getTodayIso,
+  formatDateBr,
+  ensureSessionObj,
+  ensureFatigueObj,
+  saveState,
+  showToast
+} from "../state.js";
+import { renderAll, setWeek } from "./treino.js";
+import { isGameFatigueCheckRequired } from "./fadiga.js";
+import { renderGameWarmup } from "./aquecimento.js";
+import { switchTab } from "../app.js";
+
+const nowInit = new Date();
+let calViewYear = nowInit.getFullYear();
+let calViewMonth = nowInit.getMonth();
+
+
+export function openCalendarModal() {
+  const modal = document.getElementById("calendarModal");
+  if (modal) modal.classList.remove("hidden");
+  renderCalendarModal();
+}
+
+
+export function closeCalendarModal() {
+  const modal = document.getElementById("calendarModal");
+  if (modal) modal.classList.add("hidden");
+}
+
+
+export function changeCalendarMonth(delta) {
+  calViewMonth += delta;
+  if (calViewMonth < 0) { calViewMonth = 11; calViewYear--; }
+  if (calViewMonth > 11) { calViewMonth = 0; calViewYear++; }
+  renderCalendarModal();
+}
+
+
+export function getScheduleInfoForDow(dow) {
+  if (dow === 1) return { type: "workout", dayKey: "seg", icon: "🏋🏽‍♀️", label: "Segunda: Treino Superiores A" };
+  if (dow === 2) return { type: "workout", dayKey: "ter", icon: "🏋🏽‍♀️", label: "Terça: Treino Inferiores A" };
+  if (dow === 4) return { type: "both", dayKey: "qui", icon: "🏋🏽‍♀️⚽", label: "Quinta: Superiores B (15h40) + Jogo Society (22h00)" };
+  if (dow === 5) return { type: "workout", dayKey: "sex", icon: "🏋🏽‍♀️", label: "Sexta: Treino Inferiores B (Pós-Jogo)" };
+  if (dow === 0) return { type: "game", dayKey: null, icon: "⚽", label: "Domingo: Jogo de Futebol Society" };
+  return { type: "rest", dayKey: null, icon: "🛌", label: "Descanso / Recuperação Ativa" };
+}
+
+
+export function getFinishedDatesSet() {
+  const set = new Set();
+  Object.values(appState.sessions || {}).forEach(s => {
+    if (s && s.finished && s.date) set.add(s.date);
+  });
+  return set;
+}
+
+
+export function goToCurrentCalendarWeek() {
+  const now = new Date();
+  calViewYear = now.getFullYear();
+  calViewMonth = now.getMonth();
+  setWeek(getIsoWeekNumber(now));
+}
+
+
+export function renderCalendarModal() {
+  const todayBtn = document.getElementById("calTodayWeekBtn");
+  if (todayBtn) todayBtn.textContent = `📍 Hoje (S${getIsoWeekNumber(new Date())})`;
+  const swEl = document.getElementById("calWeekSwitcher");
+  if (swEl) {
+    const startW = Math.max(1, Math.min(50, appState.currentWeek - 1));
+    const weeks = [startW, startW + 1, startW + 2, startW + 3].filter(w => w <= 53);
+    swEl.innerHTML = weeks.map(w => `
+      <button type="button" class="week-btn ${w === appState.currentWeek ? 'active' : ''}" onclick="setWeek(${w})">
+        S${w}${w === CURRENT_CAL_WEEK ? ' •' : ''}
+      </button>
+    `).join("");
+  }
+
+  const monthNames = ["Janeiro","Fevereiro","Março","Abril","Maio","Junho","Julho","Agosto","Setembro","Outubro","Novembro","Dezembro"];
+  const mLabel = document.getElementById("calMonthLabel");
+  if (mLabel) mLabel.textContent = `${monthNames[calViewMonth]} ${calViewYear}`;
+
+  const grid = document.getElementById("calDaysGrid");
+  if (!grid) return;
+  grid.innerHTML = "";
+
+  const firstDow = new Date(calViewYear, calViewMonth, 1).getDay();
+  const daysInMonth = new Date(calViewYear, calViewMonth + 1, 0).getDate();
+  const todayIso = getTodayIso();
+  const finishedDates = getFinishedDatesSet();
+
+  for (let i = 0; i < firstDow; i++) {
+    const emptyEl = document.createElement("div");
+    emptyEl.className = "cal-cell empty";
+    grid.appendChild(emptyEl);
+  }
+
+  for (let d = 1; d <= daysInMonth; d++) {
+    const iso = `${calViewYear}-${String(calViewMonth + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+    const dow = new Date(calViewYear, calViewMonth, d).getDay();
+    const info = getScheduleInfoForDow(dow);
+    const isFinished = finishedDates.has(iso);
+
+    const cell = document.createElement("button");
+    cell.type = "button";
+    cell.className = "cal-cell";
+    if (iso === todayIso) cell.classList.add("today");
+    if (info.type === "workout") cell.classList.add("has-workout");
+    if (info.type === "game") cell.classList.add("has-game");
+    if (info.type === "both") cell.classList.add("has-both");
+
+    cell.innerHTML = `<span class="cal-day-num">${d}</span><span class="cal-tags">${info.icon}${isFinished ? "✅" : ""}</span>`;
+    cell.onclick = () => selectCalendarDate(iso, dow, isFinished);
+    grid.appendChild(cell);
+  }
+}
+
+
+export function selectCalendarDate(iso, dow, isFinished) {
+  const info = getScheduleInfoForDow(dow);
+  const box = document.getElementById("calSelectedInfo");
+  if (!box) return;
+
+  let actionsHtml = "";
+  if (info.dayKey) {
+    actionsHtml += `<button type="button" class="session-btn" style="margin-top:8px;margin-right:6px;" onclick="openWorkoutFromCalendar('${info.dayKey}', '${iso}')">🏋🏽‍♀️ Abrir Treino</button>`;
+  }
+  if (info.type === "game" || info.type === "both") {
+    const warmKey = dow === 4 ? "qui22" : "dom";
+    actionsHtml += `<button type="button" class="session-btn" style="margin-top:8px;margin-right:6px;background:var(--success);color:#052e16;" onclick="openWarmupFromCalendar('${warmKey}')">🏃🏻‍♂️ Aquecimento</button>`;
+    actionsHtml += `<button type="button" class="session-btn" style="margin-top:8px;background:var(--warning);color:#0f172a;" onclick="closeCalendarModal(); switchTab('fadiga');">🔋 Fadiga</button>`;
+  }
+
+  box.innerHTML = `
+    <div style="font-weight:800;color:#fff;margin-bottom:4px;">📅 ${formatDateBr(iso)} ${isFinished ? '• <span style="color:#34d399;">✅ Dia Finalizado</span>' : ''}</div>
+    <div style="color:#cbd5e1;">${info.label}</div>
+    <div>${actionsHtml}</div>
+  `;
+}
+
+
+export function openWorkoutFromCalendar(dayKey, isoDate) {
+  appState.currentWeek = getIsoWeekFromIsoStr(isoDate);
+  appState.currentDay = dayKey;
+  ensureFatigueObj(appState.currentWeek);
+  const sess = ensureSessionObj(appState.currentWeek, dayKey);
+  if (!sess.date) sess.date = isoDate;
+  saveState(false);
+  closeCalendarModal();
+  if ((dayKey === "seg" || dayKey === "sex") && isGameFatigueCheckRequired(dayKey).required) {
+    appState.fatigueContextDay = dayKey;
+    switchTab("fadiga");
+    renderAll();
+    showToast(`🔋 Preencha a fadiga obrigatória antes de iniciar o treino de ${dayKey === "seg" ? "Segunda" : "Sexta"}!`);
+    return;
+  }
+  switchTab("treinos");
+  renderAll();
+}
+
+
+export function openWarmupFromCalendar(warmKey) {
+  appState.gameWarmupFilter = warmKey;
+  saveState(false);
+  closeCalendarModal();
+  switchTab("alongamento");
+}
+

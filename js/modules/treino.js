@@ -1,0 +1,642 @@
+// Aba principal de treino: renderização da lista de exercícios, cronômetro da sessão e registro de séries
+import { WORKOUT_DB } from "../data/treinos.js";
+import { getVariationObs } from "../data/equipamentos.js";
+import {
+  appState,
+  saveState,
+  showToast,
+  getTodayIso,
+  getNowTimeStr,
+  formatDateBr,
+  getSessionKey,
+  ensureSessionObj,
+  ensureFatigueObj,
+  computeReadinessProfile,
+  getDayExercises,
+  getOptionsForEx,
+  getActiveOption,
+  getEffectiveExerciseConfig,
+  getLogKey,
+  getAllKnownWeeks
+} from "../state.js";
+import { isGameFatigueCheckRequired, renderHooperScale, updateDiagnosticBanner, renderFatigueHistory } from "./fadiga.js";
+import { startInlineTimer, updateAlarmOptionButtons, refreshActiveTimerUIIfRunning } from "./notificacoes.js";
+import { renderCalendarModal } from "./calendario.js";
+import { scheduleBackgroundBackup } from "./sync.js";
+import { switchTab } from "../app.js";
+
+let workoutTimerInterval = null;
+let activeSetModalCtx = null;
+
+export function getCurrentWorkoutElapsedSec(sess) {
+  if (!sess) return 0;
+  let total = Number(sess.elapsedSec) || 0;
+  if (sess.timerRunning && sess.timerStartedAt > 0) {
+    total += Math.max(0, Math.floor((Date.now() - sess.timerStartedAt) / 1000));
+  }
+  return total;
+}
+
+
+export function formatHhMmSs(totalSec) {
+  const sec = Math.max(0, Math.floor(totalSec));
+  return `${String(Math.floor(sec / 3600)).padStart(2, "0")}:${String(Math.floor((sec % 3600) / 60)).padStart(2, "0")}:${String(sec % 60).padStart(2, "0")}`;
+}
+
+
+export function startWorkoutIntervalLoop() {
+  if (workoutTimerInterval) clearInterval(workoutTimerInterval);
+  workoutTimerInterval = setInterval(() => {
+    const sess = ensureSessionObj(appState.currentWeek, appState.currentDay);
+    const disp = document.getElementById("workoutElapsedDisplay");
+    if (disp) disp.textContent = formatHhMmSs(getCurrentWorkoutElapsedSec(sess));
+  }, 1000);
+}
+
+
+export function ensureSessionStartedOnAction() {
+  const sess = ensureSessionObj(appState.currentWeek, appState.currentDay);
+  if (!sess.date) sess.date = getTodayIso();
+  if (!sess.startTime) sess.startTime = getNowTimeStr();
+  if (!sess.timerRunning && !sess.finished && !sess.elapsedSec) {
+    sess.timerRunning = true;
+    sess.timerStartedAt = Date.now();
+    startWorkoutIntervalLoop();
+  }
+}
+
+
+export function toggleWorkoutTimer() {
+  const sess = ensureSessionObj(appState.currentWeek, appState.currentDay);
+  if (!sess.date) sess.date = getTodayIso();
+  if (!sess.startTime) sess.startTime = getNowTimeStr();
+  if (sess.timerRunning) {
+    sess.elapsedSec = getCurrentWorkoutElapsedSec(sess);
+    sess.timerRunning = false;
+    sess.timerStartedAt = 0;
+    if (!sess.durationMin) sess.durationMin = Math.max(1, Math.round(sess.elapsedSec / 60));
+  } else {
+    sess.timerRunning = true;
+    sess.timerStartedAt = Date.now();
+    startWorkoutIntervalLoop();
+  }
+  saveState(true);
+  renderAll();
+}
+
+
+export function resetWorkoutTimer() {
+  const sess = ensureSessionObj(appState.currentWeek, appState.currentDay);
+  sess.elapsedSec = 0;
+  sess.timerRunning = false;
+  sess.timerStartedAt = 0;
+  saveState(true);
+  renderAll();
+}
+
+
+export function formatTimeInput(el) {
+  let digits = el.value.replace(/\D/g, "").slice(0, 4);
+  if (digits.length >= 3) {
+    el.value = digits.slice(0, 2) + ":" + digits.slice(2);
+  } else {
+    el.value = digits;
+  }
+}
+
+
+export function updateSessionMeta(field, val) {
+  const sess = ensureSessionObj(appState.currentWeek, appState.currentDay);
+  sess[field] = val;
+  if (field === "durationMin" && val !== "") {
+    sess.elapsedSec = Number(val) * 60;
+    sess.timerRunning = false;
+    sess.timerStartedAt = 0;
+  }
+  saveState(true);
+  renderAll();
+}
+
+
+export function reopenDaySession() {
+  const sess = ensureSessionObj(appState.currentWeek, appState.currentDay);
+  sess.finished = false;
+  saveState(true);
+  renderAll();
+  showToast("✏️ Dia reaberto para edição!");
+}
+
+
+export function setWeek(w) {
+  appState.currentWeek = w;
+  saveState(false);
+  renderAll();
+  renderCalendarModal();
+}
+
+
+export function setDay(d) {
+  appState.currentDay = d;
+  if (d === "seg" || d === "sex") {
+    appState.fatigueContextDay = d;
+    const req = isGameFatigueCheckRequired(d);
+    saveState(false);
+    renderAll();
+    if (req.required) {
+      switchTab("fadiga");
+      showToast(`🔋 Obrigatório na ${d === "seg" ? "Segunda" : "Sexta"}: preencha o status do jogo para iniciar o treino!`);
+      const sel = document.getElementById("fatGameStatus");
+      if (sel) sel.focus();
+      return;
+    }
+  } else {
+    saveState(false);
+    renderAll();
+  }
+}
+
+
+export function toggleLombarSafe() {
+  appState.lombarSafe = !appState.lombarSafe;
+  saveState(true);
+  renderAll();
+}
+
+
+export function getPreviousExerciseHistory(ex, dayKey, activeOpt) {
+  const knownWeeks = getAllKnownWeeks().filter(w => w < appState.currentWeek).sort((a, b) => b - a);
+  const targetOpt = activeOpt || getActiveOption(ex);
+
+  // 1) Busca primeiro o histórico EXATO da variação selecionada
+  for (let i = 0; i < knownWeeks.length; i++) {
+    const w = knownWeeks[i];
+    const parts = [];
+    for (let s = 1; s <= ex.sets; s++) {
+      const entry = appState.logs[getLogKey(w, dayKey, ex.id, targetOpt.id, s)];
+      if (entry && entry.done && (entry.weight || entry.reps)) {
+        parts.push(`${entry.weight || 0}kg×${entry.reps || 0}`);
+      }
+    }
+    if (parts.length > 0) {
+      const sess = appState.sessions[getSessionKey(w, dayKey)];
+      const dateTag = (sess && sess.date) ? ` • ${formatDateBr(sess.date).slice(0, 5)}` : "";
+      return `📌 Última vez nesta variação (S${w}${dateTag}): <b>${parts.join(" | ")}</b>`;
+    }
+  }
+
+  // 2) Se nunca fez esta variação, mostra outra variação apenas como referência identificada
+  const otherOpts = getOptionsForEx(ex).filter(o => o.id !== targetOpt.id);
+  for (let i = 0; i < knownWeeks.length; i++) {
+    const w = knownWeeks[i];
+    for (let j = 0; j < otherOpts.length; j++) {
+      const o = otherOpts[j];
+      const parts = [];
+      for (let s = 1; s <= ex.sets; s++) {
+        const entry = appState.logs[getLogKey(w, dayKey, ex.id, o.id, s)];
+        if (entry && entry.done && (entry.weight || entry.reps)) {
+          parts.push(`${entry.weight || 0}kg×${entry.reps || 0}`);
+        }
+      }
+      if (parts.length > 0) {
+        return `ℹ️ Sem histórico nesta variação • Última em <i>${o.label}</i> (S${w}): <b>${parts.join(" | ")}</b>`;
+      }
+    }
+  }
+  return "";
+}
+
+
+export function selectEquipment(exId, optId) {
+  const modePrefix = appState.lombarSafe ? "safe_" : "std_";
+  appState.selectedEquip[modePrefix + appState.currentDay + "_" + exId] = optId;
+  saveState(true);
+  renderAll();
+}
+
+
+export function renderAll() {
+  const hWeek = document.getElementById("headerWeekBadge");
+  if (hWeek) hWeek.textContent = "S" + appState.currentWeek;
+
+  const lBtn = document.getElementById("lombarBtn");
+  if (lBtn) {
+    lBtn.textContent = appState.lombarSafe ? "🛡️ Lombar Safe: ON" : "⚡ Lombar Safe: OFF";
+    lBtn.classList.toggle("off", !appState.lombarSafe);
+  }
+
+  ["seg", "ter", "qui", "sex"].forEach(d => {
+    const pill = document.getElementById("dayPill-" + d);
+    const dSess = ensureSessionObj(appState.currentWeek, d);
+    if (pill) {
+      pill.classList.toggle("active", d === appState.currentDay);
+      pill.classList.toggle("finished-day", !!dSess.finished);
+    }
+    const badgeEl = document.getElementById("dayBadge-" + d);
+    if (badgeEl) badgeEl.innerHTML = dSess.finished ? `<span class="day-done-badge">✅ Finalizado</span>` : "";
+  });
+
+  const checkGame = isGameFatigueCheckRequired();
+  const alertTreino = document.getElementById("mandatoryGameAlertTreino");
+  const alertTreinoTxt = document.getElementById("mandatoryGameAlertText");
+  if (alertTreino) {
+    alertTreino.classList.toggle("hidden", !checkGame.required);
+    if (alertTreinoTxt && checkGame.required) alertTreinoTxt.textContent = checkGame.reason;
+  }
+  const alertFadiga = document.getElementById("mandatoryGameAlertFadiga");
+  const alertFadigaTxt = document.getElementById("mandatoryGameAlertFadigaText");
+  if (alertFadiga) {
+    alertFadiga.classList.toggle("hidden", !checkGame.required);
+    if (alertFadigaTxt && checkGame.required) alertFadigaTxt.textContent = checkGame.reason;
+  }
+
+  const curSess = ensureSessionObj(appState.currentWeek, appState.currentDay);
+  const sPanel = document.getElementById("sessionPanel");
+  if (sPanel) sPanel.classList.toggle("finished", !!curSess.finished);
+
+  const sBadge = document.getElementById("sessionStatusBadge");
+  if (sBadge) {
+    sBadge.textContent = curSess.finished ? "✅ DIA FINALIZADO" : (curSess.timerRunning ? "⏱️ Treinando" : "📝 Em Andamento");
+    sBadge.classList.toggle("done", !!curSess.finished);
+  }
+
+  const wDisp = document.getElementById("workoutElapsedDisplay");
+  if (wDisp) wDisp.textContent = formatHhMmSs(getCurrentWorkoutElapsedSec(curSess));
+
+  const wToggleBtn = document.getElementById("workoutTimerToggleBtn");
+  if (wToggleBtn) {
+    wToggleBtn.textContent = curSess.timerRunning ? "⏸ Pausar" : (curSess.elapsedSec > 0 ? "▶ Retomar" : "▶ Iniciar");
+    wToggleBtn.classList.toggle("stop", !!curSess.timerRunning);
+  }
+
+  const sDateIn = document.getElementById("sessionDateInput");
+  if (sDateIn) sDateIn.value = curSess.date || getTodayIso();
+  const sTimeIn = document.getElementById("sessionTimeInput");
+  if (sTimeIn) sTimeIn.value = curSess.startTime || "";
+  const sDurIn = document.getElementById("sessionDurationInput");
+  if (sDurIn) sDurIn.value = curSess.durationMin !== "" ? curSess.durationMin : "";
+
+  const finBanner = document.getElementById("dayFinishedBanner");
+  const finDetails = document.getElementById("dayFinishedDetails");
+  if (finBanner) {
+    finBanner.classList.toggle("hidden", !curSess.finished);
+    if (curSess.finished && finDetails) {
+      finDetails.textContent = `Data: ${formatDateBr(curSess.date)} | Hora: ${curSess.startTime || '--:--'}${curSess.endTime ? ' às ' + curSess.endTime : ''} | Duração: ${curSess.durationMin || 0} min`;
+    }
+  }
+
+  const finishBtn = document.getElementById("finishSyncBtn");
+  if (finishBtn) {
+    finishBtn.textContent = curSess.finished
+      ? "✅ Dia Finalizado! (Toque para Re-sincronizar)"
+      : "☁️ Finalizar e Sincronizar Treino na Planilha";
+  }
+
+  const readiness = computeReadinessProfile(appState.currentWeek, appState.currentDay);
+  if (readiness.forceLombarSafe && !appState.lombarSafe) {
+    appState.lombarSafe = true;
+  }
+  const rBanner = document.getElementById("workoutReadinessBanner");
+  if (rBanner) {
+    if (readiness.hasRecord) {
+      rBanner.className = "readiness-banner" + (readiness.level === "yellow" ? " yellow" : (readiness.level === "red" ? " red" : ""));
+      rBanner.innerHTML = `<div class="readiness-title">${readiness.label}</div><div>${readiness.reasons.join(" • ")}</div>`;
+      rBanner.classList.remove("hidden");
+    } else {
+      rBanner.classList.add("hidden");
+    }
+  }
+
+  const dayObj = WORKOUT_DB[appState.currentDay];
+  const alertEl = document.getElementById("dayAlert");
+  if (alertEl) alertEl.textContent = appState.lombarSafe ? dayObj.alertSafe : dayObj.alertStd;
+
+  const listEl = document.getElementById("workoutList");
+  if (listEl) {
+    listEl.innerHTML = "";
+    getDayExercises(appState.currentDay).forEach(ex => {
+      const opts = getOptionsForEx(ex);
+      const isMobility = ex.id.endsWith("_mob");
+
+      if (isMobility) {
+        const mobSetsCount = 3;
+        let completedExercisesCount = 0;
+
+        const mobItemsHtml = opts.map(o => {
+          let doneSetsForThisMob = 0;
+          let setBtnsHtml = "";
+          for (let s = 1; s <= mobSetsCount; s++) {
+            const entry = appState.logs[getLogKey(appState.currentWeek, appState.currentDay, ex.id, o.id, s)] || { done: false };
+            if (entry.done) doneSetsForThisMob++;
+            setBtnsHtml += `
+              <button type="button" class="done-btn ${entry.done ? 'completed' : ''}"
+                onclick="toggleMobilitySet('${ex.id}', '${o.id}', ${s}, ${ex.rest})">
+                ${entry.done ? '✓ Série ' + s : 'Série ' + s}
+              </button>
+            `;
+          }
+          const isItemComplete = doneSetsForThisMob === mobSetsCount;
+          if (isItemComplete) completedExercisesCount++;
+
+          return `
+            <div class="mob-item-box ${isItemComplete ? 'mob-done' : ''}">
+              <div class="mob-item-head">
+                <div>
+                  <div class="mob-item-title">${o.label}</div>
+                  <div class="mob-item-status">${isItemComplete ? '✅ Mobilidade Concluída (' + mobSetsCount + '/' + mobSetsCount + ')' : 'Séries: ' + doneSetsForThisMob + '/' + mobSetsCount + ' • Alvo: ' + ex.reps + ' reps'}</div>
+                </div>
+                <div style="display:flex; gap:5px; align-items:center;"><button type="button" class="ex-howto-badge" style="margin-left:0; padding:6px 8px;" onclick="openMuscleModalForEx('${ex.id}', 'howto', '${o.id}')" title="Ver imagem e como fazer">🖼️</button><a class="yt-btn" href="https://www.youtube.com/results?search_query=${encodeURIComponent(o.yt)}" target="_blank" rel="noopener">▶ Vídeo</a></div>
+              </div>
+              <div class="mob-sets-row">${setBtnsHtml}</div>
+            </div>
+          `;
+        }).join("");
+
+        const allMobDone = completedExercisesCount === opts.length;
+        const card = document.createElement("div");
+        card.className = "ex-card";
+        if (allMobDone) card.style.borderColor = "var(--success)";
+        card.innerHTML = `
+          <div class="ex-header">
+            <div>
+              <span class="ex-tag">${ex.cat}</span>
+              <button type="button" class="ex-muscle-badge" onclick="openMuscleModalForEx('${ex.id}', 'anatomy')" title="Ver anatomia e animação">💪 ${ex.muscleGroup} ⓘ</button><button type="button" class="ex-howto-badge" onclick="openMuscleModalForEx('${ex.id}', 'howto')" title="Ver imagem do equipamento e como fazer">🖼️ Como Fazer</button>
+              <div class="ex-title">Sequência Completa (${completedExercisesCount}/${opts.length} concluídas)</div>
+            </div>
+          </div>
+          <div class="ex-meta">
+            <span>Exercícios: <b>${opts.length} em sequência</b></span>
+            <span>Séries/exercício: <b>${mobSetsCount}</b></span>
+            <span>Alvo: <b>${ex.reps}</b></span>
+            <button type="button" class="rest-trigger-btn" id="exTimerBtn-${ex.id}" data-default-label="⏱️ ${ex.rest}s" onclick="toggleInlineTimer('exTimerBtn-${ex.id}', ${ex.rest})">⏱️ ${ex.rest}s</button>
+          </div>
+          <div class="ex-obs">${ex.obs}</div>
+          <div>${mobItemsHtml}</div>
+        `;
+        listEl.appendChild(card);
+        return;
+      }
+
+      const { activeOpt, effectiveSets, effectiveRir, adaptTags } = getEffectiveExerciseConfig(ex, appState.currentWeek, appState.currentDay, readiness);
+
+      const optionsHtml = opts.map(o => `
+        <div class="equip-row">
+          <button type="button" class="equip-chip ${o.id === activeOpt.id ? 'selected' : ''}" onclick="selectEquipment('${ex.id}', '${o.id}')">
+            <span class="equip-radio"></span>
+            <span>${o.label}</span>
+          </button>
+          <div style="display:flex; gap:5px; align-items:center;"><button type="button" class="ex-howto-badge" style="margin-left:0; padding:6px 8px;" onclick="openMuscleModalForEx('${ex.id}', 'howto', '${o.id}')" title="Ver imagem e como fazer">🖼️</button><a class="yt-btn" href="https://www.youtube.com/results?search_query=${encodeURIComponent(o.yt)}" target="_blank" rel="noopener">▶ Vídeo</a></div>
+        </div>
+      `).join("");
+
+      let setsHtml = "";
+      let doneSetsCount = 0;
+      for (let s = 1; s <= effectiveSets; s++) {
+        const entry = appState.logs[getLogKey(appState.currentWeek, appState.currentDay, ex.id, activeOpt.id, s)] || { weight: "", reps: "", done: false };
+        if (entry.done) doneSetsCount++;
+        const subText = (entry.done && (entry.weight || entry.reps))
+          ? `<small>${entry.weight || 0}kg × ${entry.reps || 0}</small>`
+          : `<small>${ex.reps} reps</small>`;
+
+        setsHtml += `
+          <button type="button" class="ex-set-btn ${entry.done ? 'completed' : ''}"
+            onclick="openSetModal('${ex.id}', '${activeOpt.id}', ${s})">
+            <span>${entry.done ? '✓ Série ' + s : 'Série ' + s}</span>
+            ${subText}
+          </button>
+        `;
+      }
+
+      const prevHistStr = getPreviousExerciseHistory(ex, appState.currentDay, activeOpt);
+      const prevHistHtml = prevHistStr ? `<div class="ex-prev-history">${prevHistStr}</div>` : "";
+      const safeLabelJs = activeOpt.label.replace(/'/g, "\\'");
+      const card = document.createElement("div");
+      card.className = "ex-card";
+      if (doneSetsCount === effectiveSets) card.style.borderColor = "var(--success)";
+      card.innerHTML = `
+        <div class="ex-header">
+          <div>
+            <span class="ex-tag">${ex.cat}</span>
+            <button type="button" class="ex-muscle-badge" onclick="openMuscleModalForEx('${ex.id}', 'anatomy')" title="Ver anatomia e animação">💪 ${ex.muscleGroup} ⓘ</button><button type="button" class="ex-howto-badge" onclick="openMuscleModalForEx('${ex.id}', 'howto')" title="Ver imagem do equipamento e como fazer">🖼️ Como Fazer</button>${adaptTags.length ? `<span class="adapted-badge">${adaptTags.join(' • ')}</span>` : ''}
+            <div class="ex-title">${activeOpt.label}</div>
+          </div>
+        </div>
+        <div class="equip-selector-box">
+          <span class="equip-label">❚█══█❚ Aparelho / Variação (${opts.length} opções):</span>
+          <div class="equip-options">${optionsHtml}</div>
+        </div>
+        <div class="ex-meta">
+          <span>Séries: <b>${doneSetsCount}/${effectiveSets}</b></span>
+          <span>Alvo: <b>${ex.reps}</b></span>
+          <span>RIR: <b>${effectiveRir}</b></span>
+          <button type="button" class="rest-trigger-btn" id="exTimerBtn-${ex.id}" data-default-label="⏱️ ${ex.rest}s" onclick="toggleInlineTimer('exTimerBtn-${ex.id}', ${ex.rest})">⏱️ ${ex.rest}s</button>
+        </div>
+        <div class="ex-obs">${getVariationObs(activeOpt, ex)}</div>
+        ${prevHistHtml}
+        <div class="ex-sets-grid">${setsHtml}</div>
+      `;
+      listEl.appendChild(card);
+    });
+  }
+
+  const fDay = appState.fatigueContextDay || ((appState.currentDay === "sex") ? "sex" : "seg");
+  const f = ensureFatigueObj(appState.currentWeek, fDay);
+  ["seg", "sex"].forEach(dk => {
+    const p = document.getElementById("fatDayPill-" + dk);
+    if (p) p.classList.toggle("active", dk === fDay);
+  });
+  const ctxTitle = document.getElementById("fatigueDayContextTitle");
+  if (ctxTitle) ctxTitle.textContent = fDay === "seg" ? "Segunda (Pós-Jogo Domingo)" : "Sexta (Pós-Jogo Quinta 22h)";
+
+  const alertFadigaCtx = isGameFatigueCheckRequired(fDay);
+  if (alertFadiga) {
+    alertFadiga.classList.toggle("hidden", !alertFadigaCtx.required);
+    if (alertFadigaTxt && alertFadigaCtx.required) alertFadigaTxt.textContent = alertFadigaCtx.reason;
+  }
+
+  const fW2 = document.getElementById("fatigueGameWeekLabel");
+  if (fW2) fW2.textContent = appState.currentWeek;
+  const fGS = document.getElementById("fatGameStatus");
+  if (fGS) fGS.value = f.gameStatus || "";
+
+  const playedWrap = document.getElementById("gamePlayedFields");
+  if (playedWrap) playedWrap.classList.toggle("hidden", f.gameStatus !== "Joguei");
+
+  const fMin = document.getElementById("fatGameMin");
+  if (fMin) fMin.value = f.gameMin !== undefined ? f.gameMin : 60;
+  const fRpe = document.getElementById("fatGameRpe");
+  if (fRpe) fRpe.value = f.gameRpe !== undefined ? f.gameRpe : "";
+  const srpeVal = (Number(f.gameMin) || 0) * (Number(f.gameRpe) || 0);
+  const srpeBadge = document.getElementById("srpeCalcBadge");
+  if (srpeBadge) srpeBadge.textContent = srpeVal > 0 ? `sRPE: ${srpeVal} UA (${srpeVal >= 600 ? 'Carga Alta' : (srpeVal >= 350 ? 'Carga Moderada' : 'Carga Leve')})` : "sRPE: informe minutos e esforço (1-10)";
+
+  renderHooperScale("hooperSleepRow", "hooperSleep", f.hooperSleep);
+  renderHooperScale("hooperFatigueRow", "hooperFatigue", f.hooperFatigue);
+  renderHooperScale("hooperStressRow", "hooperStress", f.hooperStress);
+  renderHooperScale("hooperDomsRow", "hooperDoms", f.hooperDoms);
+  const hTotal = (Number(f.hooperSleep)||0) + (Number(f.hooperFatigue)||0) + (Number(f.hooperStress)||0) + (Number(f.hooperDoms)||0);
+  const hBadge = document.getElementById("hooperTotalBadge");
+  if (hBadge) hBadge.textContent = `Hooper: ${hTotal} / 28`;
+
+  const lPat = document.getElementById("lombarPattern");
+  if (lPat) lPat.value = appState.lombarPattern;
+  const fSleep = document.getElementById("fatSleep");
+  if (fSleep) fSleep.value = f.sleep !== undefined ? f.sleep : "";
+  const fBulg = document.getElementById("fatBulgaro");
+  if (fBulg) fBulg.value = f.bulgaro || "Estável";
+  const fTend = document.getElementById("fatTendon");
+  if (fTend) fTend.value = f.tendon !== undefined ? f.tendon : "";
+  const fTend24 = document.getElementById("fatTendon24h");
+  if (fTend24) fTend24.value = f.tendon24h || "Não";
+  const fRF = document.getElementById("fatRedFlag");
+  if (fRF) fRF.checked = !!f.redFlag;
+  const fWeight = document.getElementById("fatWeight");
+  if (fWeight) fWeight.value = f.weight !== undefined ? f.weight : 86;
+
+  updateDiagnosticBanner();
+  renderFatigueHistory();
+  updateAlarmOptionButtons();
+  refreshActiveTimerUIIfRunning();
+}
+
+
+export function openSetModal(exId, optId, setNum) {
+  const dayObj = WORKOUT_DB[appState.currentDay];
+  const ex = getDayExercises(appState.currentDay).find(e => e.id === exId);
+  if (!ex) return;
+  const opt = getOptionsForEx(ex).find(o => o.id === optId) || getActiveOption(ex);
+  const k = getLogKey(appState.currentWeek, appState.currentDay, exId, opt.id, setNum);
+  const entry = appState.logs[k] || { weight: "", reps: "", done: false };
+
+  // Busca referência de peso da série anterior no mesmo dia ou da semana anterior
+  let suggestedWeight = entry.weight;
+  if (suggestedWeight === "" && setNum > 1) {
+    const prevSet = appState.logs[getLogKey(appState.currentWeek, appState.currentDay, exId, opt.id, setNum - 1)];
+    if (prevSet && prevSet.weight !== "") suggestedWeight = prevSet.weight;
+  }
+  let prevWeekEntry = null;
+  let prevWeekNum = null;
+  const priorWeeks = getAllKnownWeeks().filter(w => w < appState.currentWeek).sort((a, b) => b - a);
+  for (let i = 0; i < priorWeeks.length; i++) {
+    const cand = appState.logs[getLogKey(priorWeeks[i], appState.currentDay, exId, opt.id, setNum)];
+    if (cand && cand.done && (cand.weight || cand.reps)) {
+      prevWeekEntry = cand;
+      prevWeekNum = priorWeeks[i];
+      break;
+    }
+  }
+
+  const effCfg = getEffectiveExerciseConfig(ex, appState.currentWeek, appState.currentDay);
+  activeSetModalCtx = { exId, optId: opt.id, setNum, restSec: ex.rest || 60, totalSets: effCfg.effectiveSets, label: opt.label, sheetName: ex.sheetName, rir: effCfg.effectiveRir, targetReps: ex.reps };
+
+  document.getElementById("setModalTitle").textContent = `Série #${setNum} de ${effCfg.effectiveSets}`;
+  document.getElementById("setModalSub").textContent = opt.label;
+  document.getElementById("modalWeightInput").value = suggestedWeight !== undefined ? suggestedWeight : "";
+  const repsEl = document.getElementById("modalRepsInput");
+  repsEl.value = (entry.reps && !String(entry.reps).includes("-")) ? entry.reps : "";
+  repsEl.placeholder = `Alvo: ${ex.reps}`;
+  document.getElementById("modalSaveStartBtn").textContent = `✓ Salvar & Iniciar Cronômetro (${ex.rest || 60}s)`;
+
+  const refBox = document.getElementById("setModalPrevRef");
+  if (prevWeekEntry && (prevWeekEntry.weight || prevWeekEntry.reps)) {
+    refBox.textContent = `📌 Última vez nesta variação (S${prevWeekNum}): ${prevWeekEntry.weight || 0}kg × ${prevWeekEntry.reps || 0}`;
+    refBox.classList.remove("hidden");
+  } else {
+    refBox.classList.add("hidden");
+  }
+
+  const unmarkBtn = document.getElementById("modalUnmarkBtn");
+  if (unmarkBtn) unmarkBtn.classList.toggle("hidden", !entry.done);
+
+  document.getElementById("setInputModal").classList.remove("hidden");
+  setTimeout(() => document.getElementById("modalWeightInput").focus(), 60);
+}
+
+
+export function closeSetModal() {
+  document.getElementById("setInputModal").classList.add("hidden");
+  activeSetModalCtx = null;
+}
+
+
+export function saveSetModalAndStartTimer() {
+  if (!activeSetModalCtx) return;
+  ensureSessionStartedOnAction();
+  const ctx = activeSetModalCtx;
+  const weightVal = document.getElementById("modalWeightInput").value.trim();
+  const repsVal = document.getElementById("modalRepsInput").value.trim();
+  const dayObj = WORKOUT_DB[appState.currentDay];
+
+  const k = getLogKey(appState.currentWeek, appState.currentDay, ctx.exId, ctx.optId, ctx.setNum);
+  appState.logs[k] = {
+    week: appState.currentWeek,
+    day: dayObj.name,
+    exercise: ctx.sheetName,
+    equipment: ctx.label,
+    set: ctx.setNum,
+    weight: weightVal,
+    reps: repsVal,
+    rir: ctx.rir,
+    done: true
+  };
+
+  // Copia peso da Série 1 para próximas séries ainda vazias
+  if (ctx.setNum === 1 && weightVal !== "") {
+    for (let s = 2; s <= ctx.totalSets; s++) {
+      const nk = getLogKey(appState.currentWeek, appState.currentDay, ctx.exId, ctx.optId, s);
+      if (!appState.logs[nk]) {
+        appState.logs[nk] = {
+          week: appState.currentWeek, day: dayObj.name, exercise: ctx.sheetName,
+          equipment: ctx.label, set: s, weight: weightVal, reps: "", rir: ctx.rir, done: false
+        };
+      } else if (!appState.logs[nk].weight) {
+        appState.logs[nk].weight = weightVal;
+      }
+    }
+  }
+
+  saveState(true);
+  closeSetModal();
+  renderAll();
+  startInlineTimer('exTimerBtn-' + ctx.exId, ctx.restSec);
+  scheduleBackgroundBackup();
+}
+
+
+export function unmarkSetFromModal() {
+  if (!activeSetModalCtx) return;
+  const ctx = activeSetModalCtx;
+  const k = getLogKey(appState.currentWeek, appState.currentDay, ctx.exId, ctx.optId, ctx.setNum);
+  if (appState.logs[k]) appState.logs[k].done = false;
+  saveState(true);
+  closeSetModal();
+  renderAll();
+}
+
+
+export function toggleMobilitySet(exId, optId, setNum, restSec) {
+  ensureSessionStartedOnAction();
+  const k = getLogKey(appState.currentWeek, appState.currentDay, exId, optId, setNum);
+  const dayObj = WORKOUT_DB[appState.currentDay];
+  const ex = getDayExercises(appState.currentDay).find(e => e.id === exId);
+  const opt = getOptionsForEx(ex).find(o => o.id === optId) || getOptionsForEx(ex)[0];
+
+  if (!appState.logs[k]) {
+    appState.logs[k] = { week: appState.currentWeek, day: dayObj.name, exercise: opt.label, equipment: opt.label, set: setNum, weight: "0", reps: ex.reps, rir: "-", done: false };
+  }
+  appState.logs[k].done = !appState.logs[k].done;
+  saveState(true);
+  renderAll();
+  scheduleBackgroundBackup();
+
+  if (appState.logs[k].done) {
+    let doneCount = 0;
+    for (let s = 1; s <= 3; s++) {
+      if (appState.logs[getLogKey(appState.currentWeek, appState.currentDay, exId, optId, s)]?.done) doneCount++;
+    }
+    if (doneCount === 3) {
+      showToast(`✅ Mobilidade concluída: ${opt.label}`);
+    }
+    startInlineTimer('exTimerBtn-' + exId, restSec || 30);
+  }
+}
+

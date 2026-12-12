@@ -1,0 +1,379 @@
+// Estado central do aplicativo, helpers de data/semana, prontidão e persistência local
+import { DEFAULT_SCRIPT_URL, STORAGE_KEY } from "./config.js";
+import { WORKOUT_DB } from "./data/treinos.js";
+
+let bgBackupScheduler = null;
+export function registerBackgroundBackupScheduler(fn) {
+  bgBackupScheduler = fn;
+}
+
+export function getIsoWeekNumber(d) {
+  const date = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
+  const dayNum = date.getUTCDay() || 7;
+  date.setUTCDate(date.getUTCDate() + 4 - dayNum);
+  const yearStart = new Date(Date.UTC(date.getUTCFullYear(), 0, 1));
+  return Math.ceil((((date - yearStart) / 86400000) + 1) / 7);
+}
+
+
+export function getIsoWeekFromIsoStr(isoStr) {
+  if (!isoStr || isoStr.length < 10) return getIsoWeekNumber(new Date());
+  const parts = isoStr.slice(0, 10).split("-").map(Number);
+  if (parts.length !== 3 || parts.some(isNaN)) return getIsoWeekNumber(new Date());
+  return getIsoWeekNumber(new Date(parts[0], parts[1] - 1, parts[2]));
+}
+
+
+export const CURRENT_CAL_WEEK = getIsoWeekNumber(new Date());
+
+
+export const appState = {
+  currentWeek: CURRENT_CAL_WEEK,
+  currentDay: "seg",
+  gameWarmupFilter: "qui22",
+  lombarSafe: true,
+  keepScreenOn: true,
+  lombarPattern: "Flexão/Cisalhamento",
+  scriptUrl: DEFAULT_SCRIPT_URL,
+  selectedEquip: {},
+  logs: {},
+  sessions: {},
+  gameWarmupDone: {},
+  customExercises: { seg: [], ter: [], qui: [], sex: [] },
+  deletedExerciseIds: [],
+  fatigueContextDay: "seg",
+  fatigueHistory: [],
+  bodyProfile: { heightCm: "" },
+  bodyMetrics: [],
+  fatigue: {}
+};
+
+
+export function getFatigueKey(week, dayKey) {
+  const d = (dayKey === "sex") ? "sex" : "seg";
+  return `w${week}_${d}`;
+}
+
+
+export function ensureFatigueObj(week, dayKey) {
+  if (!appState.fatigue) appState.fatigue = {};
+  const fk = getFatigueKey(week, dayKey || appState.fatigueContextDay || "seg");
+  if (!appState.fatigue[fk]) {
+    appState.fatigue[fk] = {
+      gameStatus: "", gameMin: 60, gameRpe: "",
+      hooperSleep: 2, hooperFatigue: 2, hooperStress: 2, hooperDoms: 2,
+      sleep: "", bulgaro: "Estável", tendon: "", tendon24h: "Não",
+      redFlag: false, weight: 86, savedDate: ""
+    };
+  }
+  const obj = appState.fatigue[fk];
+  if (obj.hooperSleep === undefined) obj.hooperSleep = 2;
+  if (obj.hooperFatigue === undefined) obj.hooperFatigue = 2;
+  if (obj.hooperStress === undefined) obj.hooperStress = 2;
+  if (obj.hooperDoms === undefined) obj.hooperDoms = 2;
+  if (obj.tendon24h === undefined) obj.tendon24h = "Não";
+  if (obj.redFlag === undefined) obj.redFlag = false;
+  return obj;
+}
+
+// Calcula o Semáforo de Prontidão (Verde / Amarelo / Vermelho) e as Adaptações Automáticas do Treino
+
+export function computeReadinessProfile(week, workoutDay) {
+  // Segunda e Terça herdam o pós-jogo de Domingo (seg); Sexta usa o pós-jogo de Quinta 22h (sex)
+  const sourceFatDay = (workoutDay === "sex") ? "sex" : ((workoutDay === "seg" || workoutDay === "ter") ? "seg" : null);
+  if (!sourceFatDay) {
+    return { level: "green", label: "🟢 VERDE — Treino 100%", rirOverride: null, posteriorSetDelta: 0, forceLegUni: false, forceExtIso: false, forceLombarSafe: false, reasons: [], hasRecord: false };
+  }
+  const f = ensureFatigueObj(week, sourceFatDay);
+  if (!f.gameStatus) {
+    return { level: "green", label: "⚪ Pendente Registro", rirOverride: null, posteriorSetDelta: 0, forceLegUni: false, forceExtIso: false, forceLombarSafe: false, reasons: [], hasRecord: false };
+  }
+
+  const reasons = [];
+  let level = "green";
+  let rirOverride = null;
+  let posteriorSetDelta = 0;
+  let forceLegUni = false;
+  let forceExtIso = false;
+  let forceLombarSafe = false;
+
+  if (f.redFlag) {
+    level = "red";
+    forceLombarSafe = true;
+    rirOverride = "3";
+    posteriorSetDelta = -1;
+    reasons.push("🚨 Red Flag Lombar ativa: Lombar Safe forçado, RIR 3 e -1 série posterior (avalie com fisioterapeuta/médico).");
+  }
+
+  if (f.gameStatus === "Não teve jogo" || f.gameStatus === "Não fui jogar") {
+    if (!f.redFlag) {
+      reasons.push(`Sem carga de jogo ("${f.gameStatus}") — treino 100% liberado em carga e volume normais.`);
+    }
+    return { level, label: level === "red" ? "🔴 VERMELHO — Proteção Lombar" : "🟢 VERDE — Treino 100%", rirOverride, posteriorSetDelta, forceLegUni, forceExtIso, forceLombarSafe, reasons, hasRecord: true, hooper: 0, srpe: 0 };
+  }
+
+  const srpe = (Number(f.gameMin) || 0) * (Number(f.gameRpe) || 0);
+  const hooper = (Number(f.hooperSleep) || 0) + (Number(f.hooperFatigue) || 0) + (Number(f.hooperStress) || 0) + (Number(f.hooperDoms) || 0);
+  const tendonVal = Number(f.tendon) || 0;
+  const domsVal = Number(f.hooperDoms) || 0;
+  const sleepHrs = f.sleep !== "" ? Number(f.sleep) : 7;
+
+  if (tendonVal > 5 || (f.tendon24h === "Sim" && tendonVal >= 4) || hooper >= 22) {
+    level = "red";
+    rirOverride = "2-3";
+    posteriorSetDelta = -1;
+    forceExtIso = true;
+    forceLegUni = true;
+    if (tendonVal > 5 || f.tendon24h === "Sim") reasons.push("🔴 Tendão sensível / piorou em 24h (Silbernagel): Extensora em Isometria 2×30s e redução de volume.");
+    if (hooper >= 22) reasons.push(`🔴 Hooper elevado (${hooper}/28): fadiga sistêmica alta — RIR 2-3 e volume reduzido.`);
+  } else {
+    if (domsVal >= 5) {
+      level = "yellow";
+      posteriorSetDelta = -1;
+      reasons.push(`🟡 DOMS/Posteriores (${domsVal}/7): -1 série automática na cadeia posterior.`);
+    }
+    if (sleepHrs < 6 || hooper >= 16 || srpe >= 600) {
+      level = "yellow";
+      rirOverride = "2-3";
+      if (sleepHrs < 6) reasons.push(`🟡 Sono curto (${sleepHrs}h): RIR ajustado para 2-3.`);
+      if (hooper >= 16) reasons.push(`🟡 Hooper moderado (${hooper}/28): manter RIR 2-3.`);
+      if (srpe >= 600) reasons.push(`🟡 Jogo intenso (sRPE ${srpe} UA): manter RIR 2-3.`);
+    }
+    if (tendonVal >= 4) {
+      level = "yellow";
+      forceExtIso = true;
+      reasons.push(`🟡 Tendão (${tendonVal}/10): Cadeira Extensora ajustada p/ Isometria 2×30s.`);
+    }
+    if (f.bulgaro === "Instável") {
+      level = "yellow";
+      forceLegUni = true;
+      reasons.push("🟡 Instabilidade unilateral: selecionado Leg Press 45° Unilateral na Sexta.");
+    }
+  }
+
+  if (reasons.length === 0) {
+    reasons.push(`✅ Prontidão ótima (Hooper ${hooper}/28${srpe ? ' • sRPE ' + srpe + ' UA' : ''}) — treino 100% liberado!`);
+  }
+
+  const label = level === "red"
+    ? "🔴 VERMELHO — Proteção & Regenerativo"
+    : (level === "yellow" ? "🟡 AMARELO — Treino Adaptado pela Fadiga" : "🟢 VERDE — Treino 100% Liberado");
+
+  return { level, label, rirOverride, posteriorSetDelta, forceLegUni, forceExtIso, forceLombarSafe, reasons, hasRecord: true, hooper, srpe };
+}
+
+
+// Migra automaticamente registros antigos (ex: Semana 1 com data 16/11/2026) para a semana ISO real (S47)
+export function migrateLegacyWeeksByDate() {
+  let changed = false;
+  Object.keys(appState.sessions || {}).forEach(sKey => {
+    const m = sKey.match(/^w(\d+)_(seg|ter|qui|sex)$/);
+    if (!m) return;
+    const oldW = Number(m[1]);
+    const dayKey = m[2];
+    const sess = appState.sessions[sKey];
+    if (!sess || !sess.date || sess.date.length < 10) return;
+    const realW = getIsoWeekFromIsoStr(sess.date);
+    if (oldW <= 4 && realW > 4 && realW !== oldW) {
+      const newSKey = getSessionKey(realW, dayKey);
+      if (!appState.sessions[newSKey] || !appState.sessions[newSKey].finished) {
+        appState.sessions[newSKey] = Object.assign({}, appState.sessions[newSKey] || {}, sess);
+      }
+      delete appState.sessions[sKey];
+
+      const oldPrefix = `w${oldW}_${dayKey}_`;
+      const newPrefix = `w${realW}_${dayKey}_`;
+      Object.keys(appState.logs || {}).forEach(lKey => {
+        if (lKey.startsWith(oldPrefix)) {
+          const newLKey = newPrefix + lKey.slice(oldPrefix.length);
+          if (!appState.logs[newLKey]) {
+            appState.logs[newLKey] = Object.assign({}, appState.logs[lKey], { week: realW });
+          }
+          delete appState.logs[lKey];
+        }
+      });
+      changed = true;
+    }
+  });
+  if (changed) saveState(false);
+}
+
+
+export function saveState(markPending = true) {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
+  } catch (e) {}
+  if (markPending) {
+    const badge = document.getElementById("syncBadge");
+    if (badge) {
+      badge.textContent = "🔄 Sincronizando...";
+      badge.style.borderColor = "#f59e0b";
+      badge.style.color = "#fde68a";
+    }
+    if (bgBackupScheduler) bgBackupScheduler();
+  }
+}
+
+
+export function showToast(msg) {
+  const el = document.getElementById("toastMsg");
+  if (!el) return;
+  el.textContent = msg;
+  el.classList.remove("hidden");
+  clearTimeout(window._toastTimer);
+  window._toastTimer = setTimeout(() => el.classList.add("hidden"), 3600);
+}
+
+
+export function getTodayIso() {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+}
+
+
+export function getNowTimeStr() {
+  const now = new Date();
+  return `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
+}
+
+
+export function formatDateBr(isoDate) {
+  if (!isoDate) return "--/--/----";
+  const p = String(isoDate).split("-");
+  return p.length === 3 ? `${p[2]}/${p[1]}/${p[0]}` : isoDate;
+}
+
+
+export function getSessionKey(week, day) {
+  return `w${week}_${day}`;
+}
+
+
+export function ensureSessionObj(week, day) {
+  const k = getSessionKey(week, day);
+  if (!appState.sessions[k]) {
+    appState.sessions[k] = {
+      date: "", startTime: "", endTime: "", durationMin: "",
+      elapsedSec: 0, timerRunning: false, timerStartedAt: 0,
+      finished: false, finishedAt: ""
+    };
+  }
+  return appState.sessions[k];
+}
+
+
+export function getDayExercises(dayKey) {
+  const base = (WORKOUT_DB[dayKey] && WORKOUT_DB[dayKey].exercises) ? WORKOUT_DB[dayKey].exercises : [];
+  const custom = (appState.customExercises && appState.customExercises[dayKey]) ? appState.customExercises[dayKey] : [];
+  const deleted = new Set(appState.deletedExerciseIds || []);
+  return [...base, ...custom].filter(ex => !deleted.has(ex.id));
+}
+
+
+export function getOptionsForEx(ex) {
+  if (ex.id.endsWith("_mob")) {
+    return appState.lombarSafe ? ex.optionsSafe : ex.optionsStd;
+  }
+  const primary = appState.lombarSafe ? ex.optionsSafe : ex.optionsStd;
+  const secondary = appState.lombarSafe ? ex.optionsStd : ex.optionsSafe;
+  const seen = new Set();
+  const merged = [];
+  primary.forEach(o => {
+    if (!seen.has(o.id)) {
+      seen.add(o.id);
+      merged.push(o);
+    }
+  });
+  secondary.forEach(o => {
+    if (!seen.has(o.id)) {
+      seen.add(o.id);
+      merged.push(Object.assign({}, o, { isAltMode: true }));
+    }
+  });
+  return merged;
+}
+
+
+export function getActiveOption(ex) {
+  const opts = getOptionsForEx(ex);
+  const modePrefix = appState.lombarSafe ? "safe_" : "std_";
+  const savedOptId = appState.selectedEquip[modePrefix + appState.currentDay + "_" + ex.id];
+  return opts.find(o => o.id === savedOptId) || opts[0];
+}
+
+
+export function getEffectiveExerciseConfig(ex, week, dayKey, readinessObj) {
+  const opts = getOptionsForEx(ex);
+  const modePrefix = appState.lombarSafe ? "safe_" : "std_";
+  const savedOptId = appState.selectedEquip[modePrefix + dayKey + "_" + ex.id];
+  let activeOpt = opts.find(o => o.id === savedOptId) || opts[0];
+  const r = readinessObj || computeReadinessProfile(week, dayKey);
+
+  const isPosteriorEx = ["ter_pos", "ter_fle", "sex_fle", "sex_adu"].includes(ex.id);
+  const effectiveSets = (isPosteriorEx && r.posteriorSetDelta < 0)
+    ? Math.max(2, ex.sets + r.posteriorSetDelta)
+    : ex.sets;
+  const effectiveRir = (r.rirOverride && ex.rir !== "-") ? r.rirOverride : ex.rir;
+  const adaptTags = [];
+  if (effectiveSets < ex.sets) adaptTags.push("⚡ -1 série (Fadiga)");
+  if (effectiveRir !== ex.rir) adaptTags.push(`⚡ RIR ${effectiveRir}`);
+  if (ex.id === "sex_uni" && r.forceLegUni) {
+    const legOpt = opts.find(o => o.id === "sex_leg_uni_45");
+    if (legOpt) { activeOpt = legOpt; adaptTags.push("⚡ Leg Unilateral"); }
+  }
+  if (ex.id === "sex_ext" && r.forceExtIso) {
+    const isoOpt = opts.find(o => o.id === "sex_ext_iso");
+    if (isoOpt) { activeOpt = isoOpt; adaptTags.push("⚡ Isometria 2×30s"); }
+  }
+  return { opts, activeOpt, effectiveSets, effectiveRir, adaptTags };
+}
+
+
+export function getLogKey(week, day, exId, optId, setNum) {
+  return `w${week}_${day}_${exId}_${optId}_s${setNum}`;
+}
+
+
+export function parseNum(v) {
+  if (v === null || v === undefined || v === "") return 0;
+  const n = Number(String(v).replace(",", "."));
+  return isNaN(n) ? 0 : n;
+}
+
+
+export function parseRepsNumber(repsStr) {
+  if (repsStr === null || repsStr === undefined || String(repsStr).trim() === "") return 0;
+  const m = String(repsStr).match(/\d+/);
+  return m ? Number(m[0]) : 0;
+}
+
+
+export function getCanonicalMuscleGroup(ex) {
+  if (ex.canonicalGroup) return ex.canonicalGroup;
+  const id = ex.id || "";
+  if (id.includes("_sup")) return "Peitoral";
+  if (id.includes("_rem") || id.includes("_pux") || id.includes("_bar")) return "Costas";
+  if (id.includes("_des") || id.includes("_ele") || id.includes("_cru")) return "Ombros";
+  if (id.includes("_bic")) return "Bíceps";
+  if (id.includes("_tri")) return "Tríceps";
+  if (id.includes("_aga") || id.includes("_leg") || id.includes("_uni") || id.includes("_ext")) return "Quadríceps";
+  if (id.includes("_pos") || id.includes("_fle") || id.includes("_adu")) return "Posteriores / Glúteos";
+  if (id.includes("_pan")) return "Panturrilhas";
+  if (id.includes("_cor")) return "Core";
+  return "Mobilidade";
+}
+
+
+export function getAllKnownWeeks() {
+  const wSet = new Set([appState.currentWeek, CURRENT_CAL_WEEK]);
+  Object.keys(appState.sessions || {}).forEach(k => {
+    const m = k.match(/^w(\d+)_/);
+    if (m) wSet.add(Number(m[1]));
+  });
+  Object.keys(appState.logs || {}).forEach(k => {
+    const m = k.match(/^w(\d+)_/);
+    if (m) wSet.add(Number(m[1]));
+  });
+  return [...wSet].sort((a, b) => a - b);
+}
+

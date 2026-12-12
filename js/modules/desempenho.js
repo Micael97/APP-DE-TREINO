@@ -1,0 +1,647 @@
+// Aba de desempenho: gráficos SVG, métricas por grupo/semana e exclusão seletiva de histórico
+import { WORKOUT_DB } from "../data/treinos.js";
+import {
+  appState,
+  saveState,
+  showToast,
+  formatDateBr,
+  getSessionKey,
+  ensureSessionObj,
+  getDayExercises,
+  getOptionsForEx,
+  getLogKey,
+  getAllKnownWeeks,
+  parseNum,
+  parseRepsNumber,
+  getCanonicalMuscleGroup
+} from "../state.js";
+import { renderAll } from "./treino.js";
+import { renderSheetsManager } from "./gerenciar.js";
+
+export function renderSvgHorizontalBars(containerId, labels, values, colors, unit = "kg") {
+  const el = document.getElementById(containerId);
+  if (!el) return;
+  const maxVal = Math.max(...values, 1);
+  const rowH = 26;
+  const padTop = 8, padBot = 8;
+  const labelW = 128, rightW = 58, chartW = 360;
+  const barMaxW = chartW - labelW - rightW;
+  const h = padTop + labels.length * rowH + padBot;
+
+  let rows = "";
+  labels.forEach((lbl, i) => {
+    const val = Number(values[i]) || 0;
+    const y = padTop + i * rowH;
+    const bw = val > 0 ? Math.max(4, (val / maxVal) * barMaxW) : 0;
+    const col = Array.isArray(colors) ? colors[i % colors.length] : colors;
+    const shortLbl = lbl.length > 18 ? lbl.slice(0, 17) + "…" : lbl;
+    const valTxt = val > 0 ? `${val.toLocaleString("pt-BR")} ${unit}` : "0";
+    rows += `
+      <text x="${labelW - 6}" y="${y + 15}" text-anchor="end" fill="#cbd5e1" font-size="10.5" font-weight="700">${shortLbl}</text>
+      <rect x="${labelW}" y="${y + 4}" width="${barMaxW}" height="15" rx="4" fill="rgba(51,65,85,0.45)"/>
+      ${bw > 0 ? `<rect x="${labelW}" y="${y + 4}" width="${bw.toFixed(1)}" height="15" rx="4" fill="${col}"/>` : ""}
+      <text x="${labelW + barMaxW + 6}" y="${y + 15}" text-anchor="start" fill="${val > 0 ? '#f8fafc' : '#64748b'}" font-size="10" font-weight="800">${valTxt}</text>
+    `;
+  });
+
+  el.innerHTML = `<svg viewBox="0 0 ${chartW} ${h}" role="img" aria-label="Gráfico de barras">${rows}</svg>`;
+}
+
+
+export function renderSvgVerticalBars(containerId, labels, vals1, label1, color1, unit1, vals2, label2, color2, unit2) {
+  const el = document.getElementById(containerId);
+  if (!el) return;
+  const w = 360, h = 195;
+  const padL = 14, padR = 14, padT = 32, padB = 34;
+  const plotW = w - padL - padR;
+  const plotH = h - padT - padB;
+  const has2 = Array.isArray(vals2) && vals2.length === labels.length;
+  const max1 = Math.max(...vals1, 1);
+  const max2 = has2 ? Math.max(...vals2, 1) : 1;
+  const n = Math.max(labels.length, 1);
+  const slotW = plotW / n;
+
+  let grid = "";
+  for (let g = 0; g <= 3; g++) {
+    const gy = padT + (plotH * g) / 3;
+    grid += `<line x1="${padL}" y1="${gy.toFixed(1)}" x2="${w - padR}" y2="${gy.toFixed(1)}" stroke="rgba(51,65,85,0.45)" stroke-dasharray="3,3"/>`;
+  }
+
+  let legend = `<rect x="${padL}" y="6" width="10" height="10" rx="2" fill="${color1}"/><text x="${padL + 14}" y="15" fill="#cbd5e1" font-size="10" font-weight="700">${label1}</text>`;
+  if (has2) {
+    legend += `<rect x="${w / 2 + 6}" y="6" width="10" height="10" rx="2" fill="${color2}"/><text x="${w / 2 + 20}" y="15" fill="#cbd5e1" font-size="10" font-weight="700">${label2}</text>`;
+  }
+
+  let bars = "";
+  labels.forEach((lbl, i) => {
+    const cx = padL + slotW * i + slotW / 2;
+    const v1 = Number(vals1[i]) || 0;
+    const h1 = v1 > 0 ? Math.max(4, (v1 / max1) * plotH) : 0;
+    const y1 = padT + plotH - h1;
+
+    if (has2) {
+      const v2 = Number(vals2[i]) || 0;
+      const h2 = v2 > 0 ? Math.max(4, (v2 / max2) * plotH) : 0;
+      const y2 = padT + plotH - h2;
+      const bw = Math.min(26, slotW * 0.34);
+      const x1 = cx - bw - 2;
+      const x2 = cx + 2;
+      bars += `
+        <rect x="${x1.toFixed(1)}" y="${y1.toFixed(1)}" width="${bw.toFixed(1)}" height="${h1.toFixed(1)}" rx="4" fill="${color1}"/>
+        ${v1 > 0 ? `<text x="${(x1 + bw / 2).toFixed(1)}" y="${(y1 - 4).toFixed(1)}" text-anchor="middle" fill="#93c5fd" font-size="9" font-weight="800">${v1.toLocaleString("pt-BR")}</text>` : ""}
+        <rect x="${x2.toFixed(1)}" y="${y2.toFixed(1)}" width="${bw.toFixed(1)}" height="${h2.toFixed(1)}" rx="4" fill="${color2}"/>
+        ${v2 > 0 ? `<text x="${(x2 + bw / 2).toFixed(1)}" y="${(y2 - 4).toFixed(1)}" text-anchor="middle" fill="#6ee7b7" font-size="9" font-weight="800">${v2}${unit2 === 'min' ? 'm' : ''}</text>` : ""}
+      `;
+    } else {
+      const bw = Math.min(38, slotW * 0.52);
+      const x1 = cx - bw / 2;
+      bars += `
+        <rect x="${x1.toFixed(1)}" y="${y1.toFixed(1)}" width="${bw.toFixed(1)}" height="${h1.toFixed(1)}" rx="5" fill="${color1}"/>
+        ${v1 > 0 ? `<text x="${cx.toFixed(1)}" y="${(y1 - 4).toFixed(1)}" text-anchor="middle" fill="#f8fafc" font-size="9.5" font-weight="800">${v1.toLocaleString("pt-BR")}${unit1 ? ' ' + unit1 : ''}</text>` : ""}
+      `;
+    }
+    bars += `<text x="${cx.toFixed(1)}" y="${h - 10}" text-anchor="middle" fill="#94a3b8" font-size="10" font-weight="700">${lbl}</text>`;
+  });
+
+  el.innerHTML = `<svg viewBox="0 0 ${w} ${h}" role="img" aria-label="Gráfico comparativo">${legend}${grid}${bars}</svg>`;
+}
+
+
+export function renderSvgLineChart(containerId, labels, vals1, label1, color1, unit1, vals2, label2, color2, unit2) {
+  const el = document.getElementById(containerId);
+  if (!el) return;
+  const w = 360, h = 195;
+  const padL = 22, padR = 22, padT = 34, padB = 34;
+  const plotW = w - padL - padR;
+  const plotH = h - padT - padB;
+  const n = Math.max(labels.length, 1);
+
+  const valid1 = vals1.filter(v => v !== null && v !== undefined && !isNaN(v));
+  const max1 = Math.max(...valid1, 1);
+  const min1 = Math.min(...valid1, 0);
+  const span1 = Math.max(max1 - min1, 1);
+
+  const has2 = Array.isArray(vals2) && vals2.some(v => v !== null && v !== undefined && v > 0);
+  const valid2 = has2 ? vals2.filter(v => v !== null && v !== undefined && !isNaN(v)) : [];
+  const max2 = has2 ? Math.max(...valid2, 1) : 1;
+  const min2 = has2 ? Math.min(...valid2, 0) : 0;
+  const span2 = Math.max(max2 - min2, 1);
+
+  let grid = "";
+  for (let g = 0; g <= 3; g++) {
+    const gy = padT + (plotH * g) / 3;
+    grid += `<line x1="${padL}" y1="${gy.toFixed(1)}" x2="${w - padR}" y2="${gy.toFixed(1)}" stroke="rgba(51,65,85,0.45)" stroke-dasharray="3,3"/>`;
+  }
+
+  let legend = `<circle cx="${padL + 4}" cy="11" r="4" fill="${color1}"/><text x="${padL + 12}" y="15" fill="#cbd5e1" font-size="10" font-weight="700">${label1}</text>`;
+  if (has2) {
+    legend += `<circle cx="${w / 2 + 12}" cy="11" r="4" fill="${color2}"/><text x="${w / 2 + 20}" y="15" fill="#cbd5e1" font-size="10" font-weight="700">${label2}</text>`;
+  }
+
+  const getX = (i) => n === 1 ? padL + plotW / 2 : padL + (plotW * i) / (n - 1);
+  const getY1 = (v) => padT + plotH - ((v - min1) / span1) * plotH;
+  const getY2 = (v) => padT + plotH - ((v - min2) / span2) * plotH;
+
+  let pts1 = [], dots1 = "";
+  labels.forEach((lbl, i) => {
+    const x = getX(i);
+    const v = vals1[i];
+    if (v !== null && v !== undefined && !isNaN(v)) {
+      const y = getY1(v);
+      pts1.push(`${x.toFixed(1)},${y.toFixed(1)}`);
+      dots1 += `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="4.5" fill="${color1}" stroke="#0f172a" stroke-width="1.5"/>`;
+      if (v > 0) {
+        dots1 += `<text x="${x.toFixed(1)}" y="${(y - 8).toFixed(1)}" text-anchor="middle" fill="#fde68a" font-size="9.5" font-weight="800">${v}${unit1 ? unit1 : ''}</text>`;
+      }
+    }
+    dots1 += `<text x="${x.toFixed(1)}" y="${h - 10}" text-anchor="middle" fill="#94a3b8" font-size="9.5" font-weight="700">${lbl}</text>`;
+  });
+
+  let area1 = "";
+  if (pts1.length >= 2) {
+    const firstX = pts1[0].split(",")[0];
+    const lastX = pts1[pts1.length - 1].split(",")[0];
+    const baseY = (padT + plotH).toFixed(1);
+    area1 = `<polygon points="${firstX},${baseY} ${pts1.join(" ")} ${lastX},${baseY}" fill="${color1}" fill-opacity="0.14"/>`;
+  }
+  const line1 = pts1.length >= 2 ? `<polyline points="${pts1.join(" ")}" fill="none" stroke="${color1}" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>` : "";
+
+  let line2 = "", dots2 = "";
+  if (has2) {
+    let pts2 = [];
+    labels.forEach((_, i) => {
+      const v = vals2[i];
+      if (v !== null && v !== undefined && !isNaN(v) && v > 0) {
+        const x = getX(i), y = getY2(v);
+        pts2.push(`${x.toFixed(1)},${y.toFixed(1)}`);
+        dots2 += `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="3.8" fill="${color2}" stroke="#0f172a" stroke-width="1.5"/>`;
+        dots2 += `<text x="${x.toFixed(1)}" y="${(y + 13).toFixed(1)}" text-anchor="middle" fill="#6ee7b7" font-size="9" font-weight="800">${v}${unit2 || ''}</text>`;
+      }
+    });
+    if (pts2.length >= 2) line2 = `<polyline points="${pts2.join(" ")}" fill="none" stroke="${color2}" stroke-width="2.2" stroke-dasharray="4,2"/>`;
+  }
+
+  el.innerHTML = `<svg viewBox="0 0 ${w} ${h}" role="img" aria-label="Gráfico de evolução">${legend}${grid}${area1}${line1}${line2}${dots1}${dots2}</svg>`;
+}
+
+
+export function calcDayMetrics(week, dayKey, groupFilter = "all") {
+  let volume = 0, setsDone = 0, maxWeight = 0, weightSum = 0, weightCount = 0;
+  getDayExercises(dayKey).forEach(ex => {
+    if (ex.id.endsWith("_mob")) return;
+    const grp = getCanonicalMuscleGroup(ex);
+    if (groupFilter !== "all" && grp !== groupFilter) return;
+
+    const allOpts = getOptionsForEx(ex);
+    allOpts.forEach(opt => {
+      for (let s = 1; s <= ex.sets; s++) {
+        const entry = appState.logs[getLogKey(week, dayKey, ex.id, opt.id, s)];
+        if (entry && entry.done === true) {
+          const wVal = parseNum(entry.weight);
+          const rVal = parseRepsNumber(entry.reps);
+          volume += wVal * rVal;
+          setsDone++;
+          if (wVal > 0) {
+            if (wVal > maxWeight) maxWeight = wVal;
+            weightSum += wVal;
+            weightCount++;
+          }
+        }
+      }
+    });
+  });
+  const avgWeight = weightCount > 0 ? Math.round((weightSum / weightCount) * 10) / 10 : 0;
+  return { volume: Math.round(volume), setsDone, maxWeight, avgWeight, weightSum, weightCount };
+}
+
+
+export function onPerfPeriodChange() {
+  const period = document.getElementById("perfPeriodSelect").value;
+  const fromEl = document.getElementById("perfDateFrom");
+  const toEl = document.getElementById("perfDateTo");
+  const now = new Date();
+  if (period === "mensal" && fromEl && toEl) {
+    const y = now.getFullYear(), m = now.getMonth();
+    fromEl.value = `${y}-${String(m + 1).padStart(2, "0")}-01`;
+    const lastDay = new Date(y, m + 1, 0).getDate();
+    toEl.value = `${y}-${String(m + 1).padStart(2, "0")}-${String(lastDay).padStart(2, "0")}`;
+  } else if (period === "semanal" && fromEl && toEl) {
+    fromEl.value = "";
+    toEl.value = "";
+  }
+  renderPerformanceTab();
+}
+
+
+export function onPerfDateFilterInput() {
+  const pSel = document.getElementById("perfPeriodSelect");
+  if (pSel && pSel.value === "semanal") pSel.value = "datas";
+  renderPerformanceTab();
+}
+
+
+export function renderPerformanceTab(resetVarSelect = false) {
+  const periodSel = document.getElementById("perfPeriodSelect");
+  const period = periodSel ? periodSel.value : "semanal";
+  const groupSel = document.getElementById("perfGroupSelect");
+  const selectedGroup = groupSel ? groupSel.value : "all";
+  const metricSel = document.getElementById("perfMetricSelect");
+  const metric = metricSel ? metricSel.value : "peso";
+  const isPeso = metric === "peso";
+
+  const fromDate = document.getElementById("perfDateFrom")?.value || "";
+  const toDate = document.getElementById("perfDateTo")?.value || "";
+  const sel = document.getElementById("perfExSelect");
+
+  const daysOrder = ["seg", "ter", "qui", "sex"];
+  const dayLabels = { seg: "SEG", ter: "TER", qui: "QUI", sex: "SEX" };
+
+  if (sel) {
+    const prevVal = sel.value;
+    sel.innerHTML = "";
+    daysOrder.forEach(dKey => {
+      getDayExercises(dKey).forEach(ex => {
+        if (ex.id.endsWith("_mob")) return;
+        const grp = getCanonicalMuscleGroup(ex);
+        if (selectedGroup !== "all" && grp !== selectedGroup) return;
+        const opt = document.createElement("option");
+        opt.value = `${dKey}__${ex.id}`;
+        opt.textContent = `[${dayLabels[dKey]}] ${ex.sheetName}`;
+        sel.appendChild(opt);
+      });
+    });
+    if ([...sel.options].some(o => o.value === prevVal)) sel.value = prevVal;
+  }
+
+  const wEnd = Math.max(appState.currentWeek, 4);
+  const windowWeeks = [wEnd - 3, wEnd - 2, wEnd - 1, wEnd].filter(w => w >= 1);
+  const knownWeeks = getAllKnownWeeks();
+  const muscleGroupsList = ["Peitoral", "Costas", "Ombros", "Bíceps", "Tríceps", "Quadríceps", "Posteriores / Glúteos", "Panturrilhas", "Core"];
+  const groupVolumeTotals = {};
+  const groupMaxWeights = {};
+  muscleGroupsList.forEach(g => { groupVolumeTotals[g] = 0; groupMaxWeights[g] = 0; });
+
+  let totalFinished = 0, totalVol = 0, totalSets = 0, totalDur = 0, durCount = 0;
+  let periodMaxWeight = 0, periodWeightSum = 0, periodWeightCount = 0;
+  const now = new Date();
+  const curMonthPrefix = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+
+  const matchesFilter = (w, sess) => {
+    const sDate = sess && sess.date ? sess.date : "";
+    if (period === "semanal") return w === appState.currentWeek;
+    if (period === "mensal") {
+      if (fromDate && toDate && sDate) return sDate >= fromDate && sDate <= toDate;
+      if (sDate) return sDate.startsWith(curMonthPrefix);
+      return windowWeeks.includes(w);
+    }
+    if (fromDate && sDate && sDate < fromDate) return false;
+    if (toDate && sDate && sDate > toDate) return false;
+    if ((fromDate || toDate) && !sDate) return false;
+    return true;
+  };
+
+  let rowsHtml = "";
+  knownWeeks.forEach(w => {
+    daysOrder.forEach(d => {
+      const sess = ensureSessionObj(w, d);
+      const m = calcDayMetrics(w, d, selectedGroup);
+      const hasData = sess.finished || sess.date || m.volume > 0 || m.setsDone > 0;
+      if (!hasData || !matchesFilter(w, sess)) return;
+
+      totalVol += m.volume;
+      totalSets += m.setsDone;
+      if (m.maxWeight > periodMaxWeight) periodMaxWeight = m.maxWeight;
+      periodWeightSum += m.weightSum;
+      periodWeightCount += m.weightCount;
+      if (sess.finished) totalFinished++;
+      if (Number(sess.durationMin) > 0) {
+        totalDur += Number(sess.durationMin);
+        durCount++;
+      }
+      muscleGroupsList.forEach(g => {
+        const gm = calcDayMetrics(w, d, g);
+        groupVolumeTotals[g] += gm.volume;
+        if (gm.maxWeight > groupMaxWeights[g]) groupMaxWeights[g] = gm.maxWeight;
+      });
+
+      const metricCell = isPeso
+        ? `<b>${m.maxWeight} kg</b>${m.avgWeight ? ` <small style="color:var(--muted);">(méd ${m.avgWeight})</small>` : ""}`
+        : `<b>${m.volume.toLocaleString("pt-BR")} kg</b>`;
+
+      rowsHtml += `<tr>
+        <td><b>S${w}</b> ${dayLabels[d]}</td>
+        <td>${sess.finished ? '<span style="color:#34d399;font-weight:800;">✅ Finalizado</span>' : '<span style="color:#fde68a;">Aberto</span>'}</td>
+        <td>${formatDateBr(sess.date)}</td>
+        <td>${sess.startTime || '--:--'}${sess.endTime ? '–' + sess.endTime : ''}</td>
+        <td>${sess.durationMin ? sess.durationMin + ' min' : '--'}</td>
+        <td>${metricCell}</td>
+      </tr>`;
+    });
+  });
+
+  const periodAvgWeight = periodWeightCount > 0 ? Math.round((periodWeightSum / periodWeightCount) * 10) / 10 : 0;
+
+  // Séries das 4 semanas da janela
+  const windowVols = windowWeeks.map(w => daysOrder.reduce((acc, d) => acc + calcDayMetrics(w, d, selectedGroup).volume, 0));
+  const windowWeights = windowWeeks.map(w => {
+    let wMax = 0, wSum = 0, wCnt = 0;
+    daysOrder.forEach(d => {
+      const dm = calcDayMetrics(w, d, selectedGroup);
+      if (dm.maxWeight > wMax) wMax = dm.maxWeight;
+      wSum += dm.weightSum;
+      wCnt += dm.weightCount;
+    });
+    return selectedGroup === "all"
+      ? (wCnt > 0 ? Math.round((wSum / wCnt) * 10) / 10 : 0)
+      : wMax;
+  });
+  const windowDurs = windowWeeks.map(w => daysOrder.reduce((acc, d) => acc + (Number(ensureSessionObj(w, d).durationMin) || 0), 0));
+  const windowLabels = windowWeeks.map(w => `S${w}`);
+
+  const curWeekMetrics = daysOrder.map(d => calcDayMetrics(appState.currentWeek, d, selectedGroup));
+  const curWeekVol = curWeekMetrics.reduce((acc, m) => acc + m.volume, 0);
+  const curWeekMaxW = curWeekMetrics.reduce((mx, m) => Math.max(mx, m.maxWeight), 0);
+  const curWeekFin = daysOrder.filter(d => ensureSessionObj(appState.currentWeek, d).finished).length;
+
+  const targetDaysDenom = period === "semanal" ? 4 : (period === "mensal" ? 16 : 0);
+  document.getElementById("kpiFinishedCount").textContent = targetDaysDenom ? `${totalFinished} / ${targetDaysDenom}` : `${totalFinished}`;
+  document.getElementById("kpiFinishedPct").textContent = targetDaysDenom
+    ? `${Math.min(100, Math.round((totalFinished / targetDaysDenom) * 100))}% (${period})`
+    : "no período filtrado";
+
+  const kpiMetricLabel = document.getElementById("kpiMetricLabel");
+  if (isPeso) {
+    if (kpiMetricLabel) kpiMetricLabel.textContent = "Maior Carga";
+    document.getElementById("kpiTotalVolume").textContent = `${periodMaxWeight} kg`;
+    document.getElementById("kpiTotalSets").textContent = `Média: ${periodAvgWeight} kg • ${totalSets} séries`;
+    document.getElementById("kpiWeekVolume").textContent = `Máx: ${curWeekMaxW} kg`;
+  } else {
+    if (kpiMetricLabel) kpiMetricLabel.textContent = "Volume Total";
+    document.getElementById("kpiTotalVolume").textContent = `${totalVol.toLocaleString("pt-BR")} kg`;
+    document.getElementById("kpiTotalSets").textContent = selectedGroup === "all" ? `${totalSets} séries concluídas` : `${totalSets} séries (${selectedGroup})`;
+    document.getElementById("kpiWeekVolume").textContent = `${curWeekVol.toLocaleString("pt-BR")} kg`;
+  }
+
+  document.getElementById("kpiTotalDuration").textContent = `${totalDur} min`;
+  document.getElementById("kpiAvgDuration").textContent = `Média: ${durCount ? Math.round(totalDur / durCount) : 0} min`;
+  document.getElementById("kpiCurWeek").textContent = appState.currentWeek;
+  document.getElementById("kpiWeekDays").textContent = `${curWeekFin}/4 dias`;
+
+  const wTitle = document.getElementById("weeklyVolumeChartTitle");
+  if (wTitle) {
+    wTitle.textContent = isPeso
+      ? (selectedGroup === "all"
+          ? `🏋️ Carga Média Executada (kg) e Duração (${windowLabels[0]}–${windowLabels[windowLabels.length - 1]})`
+          : `🏋️ Carga Máxima — ${selectedGroup} (${windowLabels[0]}–${windowLabels[windowLabels.length - 1]})`)
+      : (selectedGroup === "all"
+          ? `📦 Volume (kg) e Duração (${windowLabels[0]}–${windowLabels[windowLabels.length - 1]})`
+          : `📦 Volume Semanal — ${selectedGroup} (kg)`);
+  }
+
+  const mTitle = document.getElementById("muscleGroupChartTitle");
+  if (mTitle) {
+    mTitle.textContent = isPeso
+      ? (selectedGroup === "all"
+          ? `💪 Maior Peso Executado por Grupo (${period.toUpperCase()})`
+          : `💪 Carga Máxima: ${selectedGroup} (${windowLabels[0]}–${windowLabels[windowLabels.length - 1]})`)
+      : (selectedGroup === "all"
+          ? `💪 Volume por Grupo (${period.toUpperCase()})`
+          : `💪 Volume Individual: ${selectedGroup} (${windowLabels[0]}–${windowLabels[windowLabels.length - 1]})`);
+  }
+
+  let dayChartWeek = appState.currentWeek;
+  const hasCurWeekActivity = daysOrder.some(d => calcDayMetrics(appState.currentWeek, d, selectedGroup).setsDone > 0 || (Number(ensureSessionObj(appState.currentWeek, d).durationMin) || 0) > 0);
+  if (!hasCurWeekActivity) {
+    const prevWithData = [...knownWeeks].sort((a, b) => b - a).find(w => daysOrder.some(d => calcDayMetrics(w, d, selectedGroup).setsDone > 0 || (Number(ensureSessionObj(w, d).durationMin) || 0) > 0));
+    if (prevWithData) dayChartWeek = prevWithData;
+  }
+
+  const dayTitle = document.getElementById("dayBreakdownChartTitle");
+  if (dayTitle) {
+    dayTitle.innerHTML = isPeso
+      ? `📅 Peso Máximo (kg) e Duração por Dia (S<span id="perfDayWeekLabel">${dayChartWeek}</span>)`
+      : `📅 Volume (kg) e Duração por Dia (S<span id="perfDayWeekLabel">${dayChartWeek}</span>)`;
+  }
+
+  const hMetricCol = document.getElementById("historyMetricHeader");
+  if (hMetricCol) hMetricCol.textContent = isPeso ? "Peso (Máx/Méd)" : "Volume";
+
+  document.getElementById("sessionHistoryBody").innerHTML = rowsHtml || `<tr><td colspan="6" style="text-align:center;color:var(--muted);padding:12px;">Nenhum treino concluído encontrado para este filtro.</td></tr>`;
+
+  // 1) Gráfico de Grupos Musculares (Todos vs Individual)
+  if (selectedGroup === "all") {
+    renderSvgHorizontalBars(
+      "chartMuscleGroups",
+      muscleGroupsList,
+      muscleGroupsList.map(g => isPeso ? groupMaxWeights[g] : groupVolumeTotals[g]),
+      ["#3b82f6","#10b981","#f59e0b","#8b5cf6","#ec4899","#06b6d4","#ef4444","#84cc16","#f97316"],
+      "kg"
+    );
+  } else {
+    renderSvgVerticalBars(
+      "chartMuscleGroups",
+      windowLabels,
+      isPeso ? windowWeights : windowVols,
+      isPeso ? `Carga Máx ${selectedGroup} (kg)` : `Volume ${selectedGroup} (kg)`,
+      "#ef4444",
+      "kg"
+    );
+  }
+
+  // 2) Gráfico Semanal (Peso/Volume + Duração)
+  renderSvgVerticalBars(
+    "chartWeeklyVolume",
+    windowLabels,
+    isPeso ? windowWeights : windowVols,
+    isPeso ? (selectedGroup === "all" ? "Carga Média (kg)" : `Máx ${selectedGroup} (kg)`) : "Volume (kg)",
+    "#3b82f6",
+    "kg",
+    windowDurs,
+    "Duração (min)",
+    "#10b981",
+    "min"
+  );
+
+  // 3) Gráfico Evolução por Exercício + Variação
+  const selVal = sel && sel.value ? sel.value : "seg__seg_sup";
+  const [dKeySel, exIdSel] = selVal.split("__");
+  const exObj = getDayExercises(dKeySel).find(e => e.id === exIdSel);
+  const varSel = document.getElementById("perfVarSelect");
+  const maxWeights = windowWeeks.map(() => 0);
+  let chartVarLabel = "Carga Máxima (kg)";
+
+  if (exObj) {
+    const allOpts = getOptionsForEx(exObj);
+    if (varSel) {
+      const prevVar = resetVarSelect ? "" : varSel.value;
+      varSel.innerHTML = allOpts.map(o => `<option value="${o.id}">${o.label}</option>`).join("")
+        + `<option value="all">Todas as variações</option>`;
+
+      if (prevVar && [...varSel.options].some(o => o.value === prevVar)) {
+        varSel.value = prevVar;
+      } else {
+        const optWithData = allOpts.find(o => windowWeeks.some(w => {
+          for (let s = 1; s <= exObj.sets; s++) {
+            const e = appState.logs[getLogKey(w, dKeySel, exObj.id, o.id, s)];
+            if (e && e.done && parseNum(e.weight) > 0) return true;
+          }
+          return false;
+        }));
+        varSel.value = optWithData ? optWithData.id : allOpts[0].id;
+      }
+    }
+
+    const chosenVarId = varSel ? varSel.value : "all";
+    const targetOpts = chosenVarId === "all" ? allOpts : allOpts.filter(o => o.id === chosenVarId);
+    if (chosenVarId !== "all" && targetOpts[0]) {
+      chartVarLabel = `${targetOpts[0].label.slice(0, 32)} (kg)`;
+    }
+
+    windowWeeks.forEach((w, idx) => {
+      targetOpts.forEach(opt => {
+        for (let s = 1; s <= exObj.sets; s++) {
+          const entry = appState.logs[getLogKey(w, dKeySel, exObj.id, opt.id, s)];
+          if (entry && entry.done === true && parseNum(entry.weight) > maxWeights[idx]) {
+            maxWeights[idx] = parseNum(entry.weight);
+          }
+        }
+      });
+    });
+  }
+
+  renderSvgLineChart("chartExProgression", windowLabels, maxWeights, chartVarLabel, "#f59e0b", "kg");
+
+  // 4) Gráfico Por Dia (SEG, TER, QUI, SEX)
+  renderSvgVerticalBars(
+    "chartDayBreakdown",
+    ["SEG", "TER", "QUI", "SEX"],
+    daysOrder.map(d => {
+      const dm = calcDayMetrics(dayChartWeek, d, selectedGroup);
+      return isPeso ? dm.maxWeight : dm.volume;
+    }),
+    isPeso ? `Peso Máx S${dayChartWeek} (kg)` : `Volume S${dayChartWeek} (kg)`,
+    "#8b5cf6",
+    "kg",
+    daysOrder.map(d => Number(ensureSessionObj(dayChartWeek, d).durationMin) || 0),
+    `Duração S${dayChartWeek} (min)`,
+    "#10b981",
+    "min"
+  );
+
+  // 5) Gráfico de Prontidão (Hooper) & Carga dos Jogos (sRPE)
+  const hist = [...(appState.fatigueHistory || [])].reverse().slice(-8);
+  const fatLabels = hist.length ? hist.map(h => `${formatDateBr(h.date).slice(0, 5)}`) : ["Sem jogos"];
+  const srpeData = hist.length ? hist.map(h => Number(h.srpe) || 0) : [0];
+  const hooperData = hist.length ? hist.map(h => Number(h.hooper) || 0) : [0];
+
+  renderSvgVerticalBars(
+    "chartFatigueTrend",
+    fatLabels,
+    srpeData,
+    "Jogo sRPE (UA)",
+    "#f59e0b",
+    "",
+    hooperData,
+    "Hooper (4–28)",
+    "#ef4444",
+    ""
+  );
+}
+
+
+export function getRecordedHistoryItems() {
+  const daysOrder = ["seg", "ter", "qui", "sex"];
+  const dayNames = { seg: "SEG (Sup A)", ter: "TER (Inf A)", qui: "QUI (Sup B)", sex: "SEX (Inf B)" };
+  const items = [];
+  getAllKnownWeeks().forEach(w => {
+    daysOrder.forEach(d => {
+      const s = appState.sessions[getSessionKey(w, d)];
+      const m = calcDayMetrics(w, d, "all");
+      const hasAnyLog = Object.keys(appState.logs).some(k => k.startsWith(`w${w}_${d}_`));
+      if ((s && (s.finished || s.date)) || m.volume > 0 || hasAnyLog) {
+        items.push({
+          key: `${w}__${d}`,
+          week: w,
+          day: d,
+          dayLabel: dayNames[d],
+          date: (s && s.date) ? s.date : "",
+          startTime: (s && s.startTime) ? s.startTime : "",
+          endTime: (s && s.endTime) ? s.endTime : "",
+          durationMin: (s && s.durationMin) ? Number(s.durationMin) : 0,
+          finished: !!(s && s.finished),
+          volume: m.volume
+        });
+      }
+    });
+  });
+  return items.sort((a, b) => (b.date || "").localeCompare(a.date || "") || b.week - a.week);
+}
+
+
+export function openDeleteHistoryModal() {
+  const listEl = document.getElementById("deleteHistoryDateList");
+  const items = getRecordedHistoryItems();
+  if (!listEl) return;
+
+  if (items.length === 0) {
+    listEl.innerHTML = `<div style="font-size:0.78rem; color:var(--muted); padding:10px 0; text-align:center;">Nenhum histórico de treino registrado para apagar.</div>`;
+  } else {
+    listEl.innerHTML = items.map(it => `
+      <label class="del-date-item">
+        <input type="checkbox" class="del-history-chk" value="${it.key}" onchange="updateDelHistoryCount()" />
+        <div style="min-width:0; flex:1;">
+          <div style="font-weight:800; color:#fff;">📅 ${it.date ? formatDateBr(it.date) : 'Sem data'} — S${it.week} ${it.dayLabel} ${it.finished ? '✅' : ''}</div>
+          <div style="font-size:0.7rem; color:var(--muted);">Duração: ${it.durationMin} min • Volume: ${it.volume.toLocaleString("pt-BR")} kg</div>
+        </div>
+      </label>
+    `).join("");
+  }
+  updateDelHistoryCount();
+  document.getElementById("deleteHistoryModal").classList.remove("hidden");
+}
+
+
+export function closeDeleteHistoryModal() {
+  document.getElementById("deleteHistoryModal").classList.add("hidden");
+}
+
+
+export function updateDelHistoryCount() {
+  const checked = document.querySelectorAll(".del-history-chk:checked").length;
+  const lbl = document.getElementById("delHistoryCountLabel");
+  if (lbl) lbl.textContent = `${checked} selecionada(s)`;
+}
+
+
+export function toggleSelectAllHistoryDates() {
+  const chks = [...document.querySelectorAll(".del-history-chk")];
+  if (!chks.length) return;
+  const allChecked = chks.every(c => c.checked);
+  chks.forEach(c => c.checked = !allChecked);
+  updateDelHistoryCount();
+}
+
+
+export function confirmDeleteSelectedHistoryDates() {
+  const selected = [...document.querySelectorAll(".del-history-chk:checked")].map(c => c.value);
+  if (selected.length === 0) {
+    showToast("⚠️ Selecione pelo menos uma data para apagar.");
+    return;
+  }
+  selected.forEach(val => {
+    const [wStr, dayKey] = val.split("__");
+    const w = Number(wStr);
+    delete appState.sessions[getSessionKey(w, dayKey)];
+    const prefix = `w${w}_${dayKey}_`;
+    Object.keys(appState.logs).forEach(k => {
+      if (k.startsWith(prefix)) delete appState.logs[k];
+    });
+  });
+  saveState(true);
+  closeDeleteHistoryModal();
+  renderAll();
+  renderSheetsManager();
+  renderPerformanceTab();
+  showToast(`🗑️ ${selected.length} data(s) de histórico apagada(s)!`);
+}
+
