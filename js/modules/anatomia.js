@@ -8,6 +8,7 @@ import { selectEquipment } from "./treino.js";
 import { mountMuscle3D, unmountMuscle3D, setMuscle3DView } from "./anatomia3d.js";
 
 let howToVisualMode = "photo"; // "photo" (real), "3d" (anatomia 3D), "2d" (desenho SVG)
+let userPinnedVisualMode = false;
 let lastHowToOpts = null;
 let photoToggleTimer = null;
 let photoActiveIdx = 0;
@@ -42,7 +43,7 @@ const EQUIP_PHOTO_QUERIES = {
   // SEG - Sup A
   rolo: "Upper Back-SMR",
   rot4: "Cat Stretch",
-  disloc: "Shoulder Circles",
+  disloc: "Shoulder Stretch",
   sup_inc_halt: "Incline Dumbbell Press",
   sup_halt: "Dumbbell Bench Press",
   sup_bar: "Barbell Bench Press - Medium Grip",
@@ -71,8 +72,8 @@ const EQUIP_PHOTO_QUERIES = {
   bic_bar_w: "EZ-Bar Curl",
 
   // TER - Inf A
-  mob_torn: "Ankle Circles",
-  mob_9090: "Hip Circles (standing)",
+  mob_torn: "Seated Calf Stretch",
+  mob_9090: "Groin and Back Stretch",
   mob_band: "Side Lying Hip Raise",
   aga_hack: "Hack Squat",
   aga_pend: "Hack Squat",
@@ -300,10 +301,12 @@ async function mountRealExercisePhoto(opts) {
 if (typeof window !== "undefined") {
   window.setMuscle3DView = setMuscle3DView;
   window.setHowToVisualMode = (mode) => {
+    userPinnedVisualMode = true;
     howToVisualMode = mode || "photo";
     if (lastHowToOpts) renderHowToModalContent(lastHowToOpts);
   };
   window.toggleHowToVisualMode = () => {
+    userPinnedVisualMode = true;
     howToVisualMode = howToVisualMode === "photo" ? "3d" : (howToVisualMode === "3d" ? "2d" : "photo");
     if (lastHowToOpts) renderHowToModalContent(lastHowToOpts);
   };
@@ -799,6 +802,9 @@ export function renderHowToModalContent(opts) {
   stopPhotoToggleLoop();
   unmountMuscle3D();
   lastHowToOpts = opts;
+  if (!userPinnedVisualMode) {
+    howToVisualMode = opts.isMobility ? "2d" : "photo";
+  }
   const body = document.getElementById("muscleModalBody");
   const modeTabs = `
     <div class="modal-mode-tabs">
@@ -812,7 +818,7 @@ export function renderHowToModalContent(opts) {
 
   const visualModeBar = `
     <div style="display:flex; justify-content:center; gap:6px; flex-wrap:wrap; margin-bottom:10px;">
-      <button type="button" class="anat-pill-btn ${howToVisualMode === "photo" ? "active" : ""}" onclick="setHowToVisualMode('photo')">📸 Foto do Aparelho</button>
+      <button type="button" class="anat-pill-btn ${howToVisualMode === "photo" ? "active" : ""}" onclick="setHowToVisualMode('photo')">${opts.isMobility ? "📸 Foto Referência" : "📸 Foto do Aparelho"}</button>
       <button type="button" class="anat-pill-btn ${howToVisualMode === "3d" ? "active" : ""}" onclick="setHowToVisualMode('3d')">🧬 Músculos 3D</button>
       <button type="button" class="anat-pill-btn ${howToVisualMode === "2d" ? "active" : ""}" onclick="setHowToVisualMode('2d')">📐 Esquema 2D</button>
     </div>
@@ -922,9 +928,11 @@ export function openMuscleModalForEx(exId, mode, forcedOptId) {
   if (activeMode === "howto") {
     document.getElementById("muscleModalTitle").textContent = `🏋️ Como Fazer`;
     document.getElementById("muscleModalSub").textContent = activeOpt ? activeOpt.label : ex.sheetName;
+    userPinnedVisualMode = false;
     renderHowToModalContent({
       pillsHtml,
       varPickerHtml,
+      isMobility: ex.id.endsWith("_mob"),
       optId: activeOpt ? activeOpt.id : ex.id,
       illustType: getEquipIllustType(ex, activeOpt),
       equipLabel: (activeOpt ? activeOpt.label : ex.sheetName),
@@ -994,6 +1002,7 @@ export function openMuscleModalForDay(mode) {
 
 
 export function closeMuscleModal() {
+  userPinnedVisualMode = false;
   stopMuscleAnimLoop();
   stopPhotoToggleLoop();
   unmountMuscle3D();
@@ -1020,8 +1029,10 @@ export function openMuscleModalForWarmupItem(itemId, mode) {
     const warmProfile = WARMUP_BIOMECH[item.id] || BIOMECH_PROFILES.ter_mob;
     document.getElementById("muscleModalTitle").textContent = `🏃🏻‍♂️ Como Fazer — Aquecimento`;
     document.getElementById("muscleModalSub").textContent = item.name;
+    userPinnedVisualMode = false;
     renderHowToModalContent({
       pillsHtml,
+      isMobility: true,
       optId: item.id,
       illustType: getEquipIllustType({ id: item.id, sheetName: item.name }, null),
       equipLabel: item.muscle,
