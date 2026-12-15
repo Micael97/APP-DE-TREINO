@@ -1,4 +1,4 @@
-// Banco de dados dos treinos (Segunda, Terça, Quinta e Sexta) com exercícios e variações
+// Banco de dados dos treinos — MovFit Santarém PA (Hammer Strength, Panatta, Cybex, Life Fitness, Hoist, Realleader e Impulse)
 export const WORKOUT_DB = {
   seg: {
     name: "SEGUNDA (Superiores A)",
@@ -34,13 +34,15 @@ export const WORKOUT_DB = {
           { id: "sup_inc_halt", label: "Supino Inclinado com Halter", yt: "supino inclinado com halter execucao correta" },
           { id: "sup_halt", label: "Supino Reto com Halteres", yt: "supino reto com halteres execucao correta" },
           { id: "sup_bar", label: "Supino Reto com Barra", yt: "supino reto com barra execucao correta" },
-          { id: "sup_maq", label: "Supino Reto Máquina Articulada", yt: "supino reto maquina articulada execucao" }
+          { id: "sup_maq", label: "Supino Reto Articulado (Hammer Strength / Panatta)", yt: "hammer strength chest press execucao correta" },
+          { id: "sup_hoist", label: "Supino Máquina (Hoist ROC-IT / Cybex)", yt: "hoist roc it chest press execucao" }
         ],
         optionsStd: [
           { id: "sup_inc_halt", label: "Supino Inclinado com Halter", yt: "supino inclinado com halter execucao correta" },
           { id: "sup_bar", label: "Supino Reto com Barra", yt: "supino reto com barra execucao correta" },
           { id: "sup_halt", label: "Supino Reto com Halteres", yt: "supino reto com halteres execucao correta" },
-          { id: "sup_maq", label: "Supino Reto Máquina Articulada", yt: "supino reto maquina articulada execucao" }
+          { id: "sup_maq", label: "Supino Reto Articulado (Hammer Strength / Panatta)", yt: "hammer strength chest press execucao correta" },
+          { id: "sup_hoist", label: "Supino Máquina (Hoist ROC-IT / Cybex)", yt: "hoist roc it chest press execucao" }
         ]
       },
       {
@@ -51,9 +53,9 @@ export const WORKOUT_DB = {
         sets: 4, reps: "8-10", rest: 120, rir: "1-2",
         obs: "Peito 100% apoiado no encosto para zerar cisalhamento lombar.",
         optionsSafe: [
-          { id: "rem_cav_apoio", label: "Remada Cavalinho Máquina (Peito Apoiado)", yt: "remada cavalinho maquina peito apoiado" },
+          { id: "rem_cav_apoio", label: "Remada Cavalinho Peito Apoiado (Panatta / Realleader)", yt: "remada cavalinho maquina peito apoiado" },
           { id: "rem_banco45", label: "Remada c/ Halteres no Banco Inclinado 45°", yt: "remada com halteres banco inclinado peito apoiado" },
-          { id: "rem_maq_art", label: "Remada Sentado Máquina Articulada (Apoio Peito)", yt: "remada maquina articulada peito apoiado" }
+          { id: "rem_maq_art", label: "Remada Articulada Iso-Lateral (Hammer Strength / Hoist)", yt: "remada maquina articulada peito apoiado" }
         ],
         optionsStd: [
           { id: "rem_curv_bar", label: "Remada Curvada Livre c/ Barra", yt: "remada curvada com barra execucao" },
@@ -69,7 +71,7 @@ export const WORKOUT_DB = {
         obs: "Costas coladas no banco a 85°; contrair abdômen para não hiperestender.",
         optionsSafe: [
           { id: "des_halt", label: "Desenvolvimento Sentado c/ Halteres (Banco 85°)", yt: "desenvolvimento sentado com halteres execucao" },
-          { id: "des_maq", label: "Desenvolvimento Máquina Articulada (Sentado)", yt: "desenvolvimento ombro maquina articulada" }
+          { id: "des_maq", label: "Desenvolvimento Articulado (Hammer Strength / Panatta)", yt: "desenvolvimento ombro maquina articulada" }
         ],
         optionsStd: [
           { id: "des_halt", label: "Desenvolvimento Sentado c/ Halteres", yt: "desenvolvimento sentado com halteres execucao" },
@@ -84,12 +86,12 @@ export const WORKOUT_DB = {
         sets: 3, reps: "10-12", rest: 90, rir: "1-2",
         obs: "Descer até o queixo/peito mantendo depressão escapular.",
         optionsSafe: [
-          { id: "pux_pron", label: "Puxada Alta Frente (Pegada Pronada Aberta)", yt: "puxada alta frente pegada pronada" },
-          { id: "pux_neut", label: "Puxada Alta (Pegada Neutra / Triângulo)", yt: "puxada alta pegada neutra barra romana" }
+          { id: "pux_pron", label: "Puxada Alta Frente Pronada (Life Fitness / Cybex / Impulse)", yt: "puxada alta frente pegada pronada" },
+          { id: "pux_neut", label: "Puxada Alta Neutra / Triângulo (Hammer Strength / Hoist)", yt: "puxada alta pegada neutra barra romana" }
         ],
         optionsStd: [
-          { id: "pux_pron", label: "Puxada Alta Frente (Pegada Pronada Aberta)", yt: "puxada alta frente pegada pronada" },
-          { id: "pux_neut", label: "Puxada Alta (Pegada Neutra / Triângulo)", yt: "puxada alta pegada neutra barra romana" }
+          { id: "pux_pron", label: "Puxada Alta Frente Pronada (Life Fitness / Cybex / Impulse)", yt: "puxada alta frente pegada pronada" },
+          { id: "pux_neut", label: "Puxada Alta Neutra / Triângulo (Hammer Strength / Hoist)", yt: "puxada alta pegada neutra barra romana" }
         ]
       },
       {
@@ -101,11 +103,13 @@ export const WORKOUT_DB = {
         obs: "Fazer sentado elimina qualquer roubo ou balanço da lombar.",
         optionsSafe: [
           { id: "ele_halt_sent", label: "Elevação Lateral Sentado com Halteres", yt: "elevacao lateral sentado com halteres" },
-          { id: "ele_polia", label: "Elevação Lateral Unilateral na Polia Baixa", yt: "elevacao lateral na polia baixa execucao" }
+          { id: "ele_polia", label: "Elevação Lateral Polia Baixa (Life Fitness / Cybex)", yt: "elevacao lateral na polia baixa execucao" },
+          { id: "ele_maq_pan", label: "Elevação Lateral Máquina (Panatta / Realleader)", yt: "panatta lateral deltoid raise execucao" }
         ],
         optionsStd: [
           { id: "ele_halt_pe", label: "Elevação Lateral em Pé com Halteres", yt: "elevacao lateral com halteres execucao" },
-          { id: "ele_polia", label: "Elevação Lateral na Polia Baixa", yt: "elevacao lateral na polia baixa execucao" }
+          { id: "ele_polia", label: "Elevação Lateral Polia Baixa (Life Fitness / Cybex)", yt: "elevacao lateral na polia baixa execucao" },
+          { id: "ele_maq_pan", label: "Elevação Lateral Máquina (Panatta / Realleader)", yt: "panatta lateral deltoid raise execucao" }
         ]
       },
       {
@@ -117,12 +121,12 @@ export const WORKOUT_DB = {
         obs: "Deitado no banco reto, pegada neutra protegendo cotovelos e coluna. Ir p/ A2 (15s).",
         optionsSafe: [
           { id: "tri_testa_halt", label: "Tríceps Testa Deitado c/ Halteres (Pegada Neutra)", yt: "triceps testa com halteres pegada neutra" },
-          { id: "tri_testa_polia", label: "Tríceps Testa na Polia c/ Corda ou Barra", yt: "triceps testa na polia execucao" },
+          { id: "tri_testa_polia", label: "Tríceps Testa na Polia (Life Fitness / Impulse)", yt: "triceps testa na polia execucao" },
           { id: "tri_testa_w", label: "Tríceps Testa Deitado c/ Barra W", yt: "triceps testa barra w execucao" }
         ],
         optionsStd: [
           { id: "tri_testa_w", label: "Tríceps Testa c/ Barra W", yt: "triceps testa barra w execucao" },
-          { id: "tri_testa_polia", label: "Tríceps Testa na Polia", yt: "triceps testa na polia execucao" },
+          { id: "tri_testa_polia", label: "Tríceps Testa na Polia (Life Fitness / Impulse)", yt: "triceps testa na polia execucao" },
           { id: "tri_testa_halt", label: "Tríceps Testa c/ Halteres", yt: "triceps testa com halteres pegada neutra" }
         ]
       },
@@ -136,11 +140,11 @@ export const WORKOUT_DB = {
         optionsSafe: [
           { id: "bic_halt_sent", label: "Rosca c/ Halteres Sentado (Banco 75-85°)", yt: "rosca alternada sentado banco inclinado" },
           { id: "bic_mart_sent", label: "Rosca Martelo c/ Halteres Sentado", yt: "rosca martelo sentado com halteres" },
-          { id: "bic_polia", label: "Rosca Direta na Polia Baixa (Costas Estáveis)", yt: "rosca direta na polia baixa execucao" }
+          { id: "bic_polia", label: "Rosca Direta Polia Baixa (Life Fitness / Cybex)", yt: "rosca direta na polia baixa execucao" }
         ],
         optionsStd: [
           { id: "bic_bar_w", label: "Rosca Direta c/ Barra W", yt: "rosca direta barra w execucao" },
-          { id: "bic_polia", label: "Rosca Direta na Polia Baixa", yt: "rosca direta na polia baixa execucao" },
+          { id: "bic_polia", label: "Rosca Direta Polia Baixa (Life Fitness / Cybex)", yt: "rosca direta na polia baixa execucao" },
           { id: "bic_halt_sent", label: "Rosca c/ Halteres Sentado", yt: "rosca alternada sentado banco inclinado" }
         ]
       }
@@ -177,14 +181,14 @@ export const WORKOUT_DB = {
         sets: 4, reps: "6-8", rest: 150, rir: "1-2",
         obs: "Sacro e lombar 100% colados no encosto; descer até onde a pelve não descola.",
         optionsSafe: [
-          { id: "aga_hack", label: "Agachamento Hack Machine (Costas Apoiadas)", yt: "agachamento hack machine execucao correta" },
-          { id: "aga_pend", label: "Agachamento Pêndulo (Pendulum Squat)", yt: "pendulum squat agachamento pendulo execucao" },
-          { id: "aga_belt", label: "Belt Squat (Cinto no Quadril - Zero Carga Axial)", yt: "belt squat execucao correta" }
+          { id: "aga_hack", label: "Agachamento Hack Machine (Hammer Strength / Cybex / Realleader)", yt: "agachamento hack machine execucao correta" },
+          { id: "aga_pend", label: "Agachamento Pêndulo (Panatta / Realleader)", yt: "pendulum squat agachamento pendulo execucao" },
+          { id: "aga_belt", label: "Belt Squat (Hammer Strength / Panatta - Zero Carga Axial)", yt: "belt squat execucao correta" }
         ],
         optionsStd: [
           { id: "aga_livre", label: "Agachamento Livre com Barra", yt: "agachamento livre com barra execucao correta" },
-          { id: "aga_hack", label: "Agachamento Hack Machine", yt: "agachamento hack machine execucao correta" },
-          { id: "aga_pend", label: "Agachamento Pêndulo", yt: "pendulum squat agachamento pendulo execucao" }
+          { id: "aga_hack", label: "Agachamento Hack Machine (Hammer Strength / Cybex)", yt: "agachamento hack machine execucao correta" },
+          { id: "aga_pend", label: "Agachamento Pêndulo (Panatta / Realleader)", yt: "pendulum squat agachamento pendulo execucao" }
         ]
       },
       {
@@ -195,9 +199,9 @@ export const WORKOUT_DB = {
         sets: 4, reps: "8-10", rest: 120, rir: "2",
         obs: "Máxima ativação de glúteo e posterior sem cisalhamento em L4-L5/L5-S1.",
         optionsSafe: [
-          { id: "pos_hip_maq", label: "Elevação Pélvica na Máquina (Hip Thrust)", yt: "elevacao pelvica maquina hip thrust execucao" },
+          { id: "pos_hip_maq", label: "Elevação Pélvica Máquina / Hip Thrust (Panatta / Realleader / Impulse)", yt: "elevacao pelvica maquina hip thrust execucao" },
           { id: "pos_hip_bar", label: "Elevação Pélvica com Barra Livre no Banco", yt: "elevacao pelvica com barra execucao correta" },
-          { id: "pos_hip_smith", label: "Elevação Pélvica no Smith Guiado", yt: "elevacao pelvica no smith execucao" }
+          { id: "pos_hip_smith", label: "Elevação Pélvica no Smith (Life Fitness / Impulse)", yt: "elevacao pelvica no smith execucao" }
         ],
         optionsStd: [
           { id: "pos_rdl_bar", label: "Levantamento Terra Romeno (RDL) c/ Barra", yt: "rdl levantamento terra romeno barra execucao" },
@@ -212,13 +216,13 @@ export const WORKOUT_DB = {
         sets: 3, reps: "10-12", rest: 120, rir: "1-2",
         obs: "Não tirar o quadril do apoio no fundo do movimento (evitar retroversão pélvica).",
         optionsSafe: [
-          { id: "leg_45", label: "Leg Press 45° Tradicional (Amplitude Segura)", yt: "leg press 45 sem tirar quadril do banco" },
-          { id: "leg_horiz", label: "Leg Press Horizontal Máquina", yt: "leg press horizontal maquina execucao" },
-          { id: "leg_art", label: "Leg Press Articulado / Iso-Lateral", yt: "leg press articulado execucao" }
+          { id: "leg_45", label: "Leg Press 45° (Hammer Strength / Cybex / Impulse)", yt: "leg press 45 sem tirar quadril do banco" },
+          { id: "leg_horiz", label: "Leg Press Horizontal (Hoist ROC-IT / Life Fitness)", yt: "leg press horizontal maquina execucao" },
+          { id: "leg_art", label: "Leg Press Articulado Iso-Lateral (Hammer Strength / Panatta)", yt: "leg press articulado execucao" }
         ],
         optionsStd: [
-          { id: "leg_45", label: "Leg Press 45° Tradicional", yt: "leg press 45 execucao correta" },
-          { id: "leg_art", label: "Leg Press Articulado", yt: "leg press articulado execucao" }
+          { id: "leg_45", label: "Leg Press 45° (Hammer Strength / Cybex / Impulse)", yt: "leg press 45 execucao correta" },
+          { id: "leg_art", label: "Leg Press Articulado Iso-Lateral (Hammer Strength / Panatta)", yt: "leg press articulado execucao" }
         ]
       },
       {
@@ -229,12 +233,12 @@ export const WORKOUT_DB = {
         sets: 3, reps: "10-12", rest: 90, rir: "1-2",
         obs: "Blindagem excêntrica de isquiotibiais (descer em 3s) para sprints na grama sintética.",
         optionsSafe: [
-          { id: "fle_mesa", label: "Mesa Flexora Deitado (Quadril Pressionado)", yt: "mesa flexora execucao correta sem arquear lombar" },
-          { id: "fle_unilat", label: "Flexora Vertical Unilateral em Pé", yt: "flexora vertical em pe unilateral execucao" }
+          { id: "fle_mesa", label: "Mesa Flexora Deitado (Cybex / Panatta / Impulse)", yt: "mesa flexora execucao correta sem arquear lombar" },
+          { id: "fle_unilat", label: "Flexora Vertical Unilateral em Pé (Panatta / Realleader)", yt: "flexora vertical em pe unilateral execucao" }
         ],
         optionsStd: [
-          { id: "fle_mesa", label: "Mesa Flexora Deitado", yt: "mesa flexora execucao correta" },
-          { id: "fle_unilat", label: "Flexora Vertical Unilateral", yt: "flexora vertical em pe unilateral execucao" }
+          { id: "fle_mesa", label: "Mesa Flexora Deitado (Cybex / Panatta / Impulse)", yt: "mesa flexora execucao correta" },
+          { id: "fle_unilat", label: "Flexora Vertical Unilateral (Panatta / Realleader)", yt: "flexora vertical em pe unilateral execucao" }
         ]
       },
       {
@@ -245,13 +249,13 @@ export const WORKOUT_DB = {
         sets: 4, reps: "10-12", rest: 60, rir: "1-2",
         obs: "Pausa de 2s no alongamento; no modo Lombar Safe evita comprimir a coluna.",
         optionsSafe: [
-          { id: "pan_leg45", label: "Panturrilha no Leg Press 45°", yt: "panturrilha no leg press 45 execucao" },
-          { id: "pan_leg_h", label: "Panturrilha no Leg Press Horizontal", yt: "panturrilha no leg press horizontal" },
-          { id: "pan_sent", label: "Panturrilha Sentado na Máquina", yt: "panturrilha sentado maquina execucao" }
+          { id: "pan_leg45", label: "Panturrilha no Leg Press 45° (Hammer Strength / Cybex)", yt: "panturrilha no leg press 45 execucao" },
+          { id: "pan_leg_h", label: "Panturrilha no Leg Press Horizontal (Hoist / Life Fitness)", yt: "panturrilha no leg press horizontal" },
+          { id: "pan_sent", label: "Panturrilha Sentado Máquina (Hammer Strength / Panatta / Realleader)", yt: "panturrilha sentado maquina execucao" }
         ],
         optionsStd: [
-          { id: "pan_pe_maq", label: "Panturrilha em Pé na Máquina", yt: "panturrilha em pe na maquina execucao" },
-          { id: "pan_smith", label: "Panturrilha em Pé no Smith", yt: "panturrilha em pe no smith execucao" }
+          { id: "pan_pe_maq", label: "Panturrilha em Pé Máquina (Panatta / Impulse)", yt: "panturrilha em pe na maquina execucao" },
+          { id: "pan_smith", label: "Panturrilha em Pé no Smith (Life Fitness / Impulse)", yt: "panturrilha em pe no smith execucao" }
         ]
       },
       {
@@ -305,12 +309,12 @@ export const WORKOUT_DB = {
         obs: "Manter RIR 2 estrito para não gerar fadiga sistêmica antes do futebol.",
         optionsSafe: [
           { id: "qui_sup_halt", label: "Supino Inclinado com Halteres (30-45°)", yt: "supino inclinado com halteres execucao correta" },
-          { id: "qui_sup_maq", label: "Supino Inclinado Máquina Articulada", yt: "supino inclinado maquina articulada execucao" },
-          { id: "qui_sup_smith", label: "Supino Inclinado no Smith Guiado", yt: "supino inclinado no smith execucao" }
+          { id: "qui_sup_maq", label: "Supino Inclinado Articulado (Hammer Strength / Panatta)", yt: "supino inclinado maquina articulada execucao" },
+          { id: "qui_sup_smith", label: "Supino Inclinado no Smith (Life Fitness / Impulse)", yt: "supino inclinado no smith execucao" }
         ],
         optionsStd: [
           { id: "qui_sup_halt", label: "Supino Inclinado com Halteres", yt: "supino inclinado com halteres execucao correta" },
-          { id: "qui_sup_maq", label: "Supino Inclinado Máquina Articulada", yt: "supino inclinado maquina articulada execucao" }
+          { id: "qui_sup_maq", label: "Supino Inclinado Articulado (Hammer Strength / Panatta)", yt: "supino inclinado maquina articulada execucao" }
         ]
       },
       {
@@ -322,12 +326,12 @@ export const WORKOUT_DB = {
         obs: "A suspensão na barra ajuda a descomprimir os discos vertebrais.",
         optionsSafe: [
           { id: "qui_bar_livre", label: "Barra Fixa Livre (Descompressão Axial)", yt: "barra fixa pronada execucao correta" },
-          { id: "qui_bar_grav", label: "Barra Fixa no Graviton (Assistida)", yt: "barra fixa graviton execucao correta" },
-          { id: "qui_pux_art", label: "Puxada Alta Máquina Articulada", yt: "puxada alta articulada maquina execucao" }
+          { id: "qui_bar_grav", label: "Barra Fixa no Graviton (Life Fitness / Cybex / Hoist)", yt: "barra fixa graviton execucao correta" },
+          { id: "qui_pux_art", label: "Puxada Alta Articulada Iso-Lateral (Hammer Strength / Panatta)", yt: "puxada alta articulada maquina execucao" }
         ],
         optionsStd: [
           { id: "qui_bar_livre", label: "Barra Fixa Livre", yt: "barra fixa pronada execucao correta" },
-          { id: "qui_pux_art", label: "Puxada Alta Máquina Articulada", yt: "puxada alta articulada maquina execucao" }
+          { id: "qui_pux_art", label: "Puxada Alta Articulada Iso-Lateral (Hammer Strength / Panatta)", yt: "puxada alta articulada maquina execucao" }
         ]
       },
       {
@@ -339,11 +343,11 @@ export const WORKOUT_DB = {
         obs: "Apoio triplo no banco (Serrote) ou máquina apoiada protege a lombar.",
         optionsSafe: [
           { id: "qui_rem_serr", label: "Remada Unilateral c/ Halter (Serrote)", yt: "remada unilateral halter serrote execucao" },
-          { id: "qui_rem_maq_uni", label: "Remada Unilateral na Máquina Apoiada", yt: "remada unilateral maquina peito apoiado" },
-          { id: "qui_rem_baixa", label: "Remada Baixa Polia c/ Triângulo", yt: "remada baixa triangulo postura correta" }
+          { id: "qui_rem_maq_uni", label: "Remada Unilateral Apoiada (Hammer Strength / Panatta / Hoist)", yt: "remada unilateral maquina peito apoiado" },
+          { id: "qui_rem_baixa", label: "Remada Baixa Polia Triângulo (Life Fitness / Cybex)", yt: "remada baixa triangulo postura correta" }
         ],
         optionsStd: [
-          { id: "qui_rem_baixa", label: "Remada Baixa Polia c/ Triângulo", yt: "remada baixa triangulo postura correta" },
+          { id: "qui_rem_baixa", label: "Remada Baixa Polia Triângulo (Life Fitness / Cybex)", yt: "remada baixa triangulo postura correta" },
           { id: "qui_rem_serr", label: "Remada Unilateral Serrote c/ Halter", yt: "remada unilateral halter serrote execucao" }
         ]
       },
@@ -355,13 +359,13 @@ export const WORKOUT_DB = {
         sets: 3, reps: "12-15", rest: 60, rir: "1-2",
         obs: "Foco em deltoide posterior e postura torácica.",
         optionsSafe: [
-          { id: "qui_cru_maq", label: "Crucifixo Inverso na Máquina (Peck Deck)", yt: "crucifixo inverso maquina peck deck execucao" },
-          { id: "qui_cru_pol", label: "Crucifixo Inverso na Polia Alta", yt: "crucifixo inverso na polia crossover" },
-          { id: "qui_facepull", label: "Face Pull na Polia Alta com Corda", yt: "face pull polia corda execucao" }
+          { id: "qui_cru_maq", label: "Crucifixo Inverso Peck Deck (Cybex / Life Fitness / Panatta)", yt: "crucifixo inverso maquina peck deck execucao" },
+          { id: "qui_cru_pol", label: "Crucifixo Inverso Polia Alta (Life Fitness / Impulse)", yt: "crucifixo inverso na polia crossover" },
+          { id: "qui_facepull", label: "Face Pull Polia Alta c/ Corda (Life Fitness / Cybex)", yt: "face pull polia corda execucao" }
         ],
         optionsStd: [
-          { id: "qui_cru_maq", label: "Crucifixo Inverso na Máquina", yt: "crucifixo inverso maquina peck deck execucao" },
-          { id: "qui_cru_pol", label: "Crucifixo Inverso na Polia", yt: "crucifixo inverso na polia crossover" }
+          { id: "qui_cru_maq", label: "Crucifixo Inverso Peck Deck (Cybex / Life Fitness / Panatta)", yt: "crucifixo inverso maquina peck deck execucao" },
+          { id: "qui_cru_pol", label: "Crucifixo Inverso Polia Alta (Life Fitness / Impulse)", yt: "crucifixo inverso na polia crossover" }
         ]
       },
       {
@@ -372,13 +376,13 @@ export const WORKOUT_DB = {
         sets: 3, reps: "12-15", rest: 60, rir: "1-2",
         obs: "Tensão contínua sem impulso do tronco.",
         optionsSafe: [
-          { id: "qui_ele_pol", label: "Elevação Lateral Unilateral Polia Baixa", yt: "elevacao lateral na polia baixa execucao" },
-          { id: "qui_ele_maq", label: "Elevação Lateral Sentado na Máquina", yt: "elevacao lateral maquina sentado execucao" },
+          { id: "qui_ele_pol", label: "Elevação Lateral Unilateral Polia (Life Fitness / Cybex)", yt: "elevacao lateral na polia baixa execucao" },
+          { id: "qui_ele_maq", label: "Elevação Lateral Máquina (Panatta / Realleader / Cybex)", yt: "elevacao lateral maquina sentado execucao" },
           { id: "qui_ele_halt", label: "Elevação Lateral Sentado com Halteres", yt: "elevacao lateral sentado com halteres" }
         ],
         optionsStd: [
-          { id: "qui_ele_pol", label: "Elevação Lateral Unilateral Polia Baixa", yt: "elevacao lateral na polia baixa execucao" },
-          { id: "qui_ele_maq", label: "Elevação Lateral na Máquina", yt: "elevacao lateral maquina sentado execucao" }
+          { id: "qui_ele_pol", label: "Elevação Lateral Unilateral Polia (Life Fitness / Cybex)", yt: "elevacao lateral na polia baixa execucao" },
+          { id: "qui_ele_maq", label: "Elevação Lateral Máquina (Panatta / Realleader / Cybex)", yt: "elevacao lateral maquina sentado execucao" }
         ]
       },
       {
@@ -390,12 +394,12 @@ export const WORKOUT_DB = {
         obs: "Coluna apoiada; ir p/ o Tríceps Corda (15s transição).",
         optionsSafe: [
           { id: "qui_bic_inc", label: "Rosca Inclinada Sentado c/ Halteres", yt: "rosca inclinada com halteres execucao" },
-          { id: "qui_bic_scott_m", label: "Rosca Scott na Máquina", yt: "rosca scott maquina execucao correta" },
+          { id: "qui_bic_scott_m", label: "Rosca Scott Máquina (Panatta / Hoist / Life Fitness)", yt: "rosca scott maquina execucao correta" },
           { id: "qui_bic_scott_w", label: "Rosca Scott Livre c/ Barra W", yt: "rosca scott barra w execucao correta" }
         ],
         optionsStd: [
           { id: "qui_bic_inc", label: "Rosca Inclinada c/ Halteres", yt: "rosca inclinada com halteres execucao" },
-          { id: "qui_bic_scott_m", label: "Rosca Scott Máquina", yt: "rosca scott maquina execucao correta" },
+          { id: "qui_bic_scott_m", label: "Rosca Scott Máquina (Panatta / Hoist / Life Fitness)", yt: "rosca scott maquina execucao correta" },
           { id: "qui_bic_scott_w", label: "Rosca Scott Barra W", yt: "rosca scott barra w execucao correta" }
         ]
       },
@@ -407,12 +411,12 @@ export const WORKOUT_DB = {
         sets: 3, reps: "10-12", rest: 75, rir: "1-2",
         obs: "Descansar 75s após o par B1+B2.",
         optionsSafe: [
-          { id: "qui_tri_corda", label: "Tríceps na Polia Alta com Corda", yt: "triceps corda na polia alta execucao" },
-          { id: "qui_tri_barra_v", label: "Tríceps na Polia Alta com Barra V", yt: "triceps pulley barra v execucao" }
+          { id: "qui_tri_corda", label: "Tríceps Polia Alta Corda (Life Fitness / Cybex / Impulse)", yt: "triceps corda na polia alta execucao" },
+          { id: "qui_tri_barra_v", label: "Tríceps Polia Alta Barra V (Life Fitness / Impulse)", yt: "triceps pulley barra v execucao" }
         ],
         optionsStd: [
-          { id: "qui_tri_corda", label: "Tríceps na Polia Alta com Corda", yt: "triceps corda na polia alta execucao" },
-          { id: "qui_tri_barra_v", label: "Tríceps na Polia Alta com Barra V", yt: "triceps pulley barra v execucao" }
+          { id: "qui_tri_corda", label: "Tríceps Polia Alta Corda (Life Fitness / Cybex / Impulse)", yt: "triceps corda na polia alta execucao" },
+          { id: "qui_tri_barra_v", label: "Tríceps Polia Alta Barra V (Life Fitness / Impulse)", yt: "triceps pulley barra v execucao" }
         ]
       }
     ]
@@ -447,14 +451,14 @@ export const WORKOUT_DB = {
         sets: 3, reps: "8-10/perna", rest: 90, rir: "2",
         obs: "Trabalho unilateral seguro pós-jogo protegendo a lombar.",
         optionsSafe: [
-          { id: "sex_leg_uni_45", label: "Leg Press 45° Unilateral (Lombar Apoiada)", yt: "leg press 45 unilateral execucao correta" },
-          { id: "sex_leg_uni_h", label: "Leg Press Horizontal Unilateral", yt: "leg press horizontal unilateral execucao" },
+          { id: "sex_leg_uni_45", label: "Leg Press 45° Unilateral (Hammer Strength / Cybex)", yt: "leg press 45 unilateral execucao correta" },
+          { id: "sex_leg_uni_h", label: "Leg Press Horizontal Unilateral (Hoist ROC-IT / Life Fitness)", yt: "leg press horizontal unilateral execucao" },
           { id: "sex_bulg_apoio", label: "Agachamento Búlgaro c/ Mão Apoiada", yt: "agachamento bulgaro com apoio execucao" }
         ],
         optionsStd: [
           { id: "sex_bulg_halt", label: "Agachamento Búlgaro com Halteres", yt: "agachamento bulgaro com halteres execucao" },
-          { id: "sex_bulg_smith", label: "Agachamento Búlgaro no Smith", yt: "agachamento bulgaro no smith execucao" },
-          { id: "sex_leg_uni_45", label: "Leg Press 45° Unilateral", yt: "leg press 45 unilateral execucao correta" }
+          { id: "sex_bulg_smith", label: "Agachamento Búlgaro no Smith (Life Fitness / Impulse)", yt: "agachamento bulgaro no smith execucao" },
+          { id: "sex_leg_uni_45", label: "Leg Press 45° Unilateral (Hammer Strength / Cybex)", yt: "leg press 45 unilateral execucao correta" }
         ]
       },
       {
@@ -465,13 +469,13 @@ export const WORKOUT_DB = {
         sets: 4, reps: "12-15", rest: 75, rir: "1-2",
         obs: "Encosto bem ajustado para apoiar toda a lombar.",
         optionsSafe: [
-          { id: "sex_ext_bilat", label: "Cadeira Extensora Bilateral", yt: "cadeira extensora execucao correta" },
-          { id: "sex_ext_iso", label: "Cadeira Extensora (Isometria 2x30s + Séries)", yt: "isometria cadeira extensora tendinite patelar" },
-          { id: "sex_ext_uni", label: "Cadeira Extensora Unilateral", yt: "cadeira extensora unilateral execucao" }
+          { id: "sex_ext_bilat", label: "Cadeira Extensora Bilateral (Panatta / Cybex / Hoist)", yt: "cadeira extensora execucao correta" },
+          { id: "sex_ext_iso", label: "Cadeira Extensora Isometria 2x30s + Séries (Panatta / Cybex)", yt: "isometria cadeira extensora tendinite patelar" },
+          { id: "sex_ext_uni", label: "Cadeira Extensora Unilateral (Panatta / Hoist)", yt: "cadeira extensora unilateral execucao" }
         ],
         optionsStd: [
-          { id: "sex_ext_bilat", label: "Cadeira Extensora Bilateral", yt: "cadeira extensora execucao correta" },
-          { id: "sex_ext_uni", label: "Cadeira Extensora Unilateral", yt: "cadeira extensora unilateral execucao" }
+          { id: "sex_ext_bilat", label: "Cadeira Extensora Bilateral (Panatta / Cybex / Hoist)", yt: "cadeira extensora execucao correta" },
+          { id: "sex_ext_uni", label: "Cadeira Extensora Unilateral (Panatta / Hoist)", yt: "cadeira extensora unilateral execucao" }
         ]
       },
       {
@@ -482,13 +486,13 @@ export const WORKOUT_DB = {
         sets: 4, reps: "10-12", rest: 75, rir: "1-2",
         obs: "Alto estímulo hipertrófico com custo neural mínimo.",
         optionsSafe: [
-          { id: "sex_fle_cad", label: "Cadeira Flexora Sentado (Bilateral)", yt: "cadeira flexora sentado execucao correta" },
-          { id: "sex_fle_cad_uni", label: "Cadeira Flexora Sentado (Unilateral)", yt: "cadeira flexora unilateral execucao" },
-          { id: "sex_fle_mesa", label: "Mesa Flexora (Alternativa)", yt: "mesa flexora execucao correta" }
+          { id: "sex_fle_cad", label: "Cadeira Flexora Sentado Bilateral (Panatta / Cybex / Hoist)", yt: "cadeira flexora sentado execucao correta" },
+          { id: "sex_fle_cad_uni", label: "Cadeira Flexora Sentado Unilateral (Panatta / Cybex)", yt: "cadeira flexora unilateral execucao" },
+          { id: "sex_fle_mesa", label: "Mesa Flexora (Cybex / Panatta / Impulse)", yt: "mesa flexora execucao correta" }
         ],
         optionsStd: [
-          { id: "sex_fle_cad", label: "Cadeira Flexora Sentado", yt: "cadeira flexora sentado execucao correta" },
-          { id: "sex_fle_mesa", label: "Mesa Flexora", yt: "mesa flexora execucao correta" }
+          { id: "sex_fle_cad", label: "Cadeira Flexora Sentado (Panatta / Cybex / Hoist)", yt: "cadeira flexora sentado execucao correta" },
+          { id: "sex_fle_mesa", label: "Mesa Flexora (Cybex / Panatta / Impulse)", yt: "mesa flexora execucao correta" }
         ]
       },
       {
@@ -499,12 +503,12 @@ export const WORKOUT_DB = {
         sets: 3, reps: "12-15", rest: 60, rir: "2",
         obs: "Blindagem da virilha e estabilidade lateral do joelho para domingo.",
         optionsSafe: [
-          { id: "sex_cad_adu", label: "Cadeira Adutora (Foco Virilha)", yt: "cadeira adutora execucao correta" },
-          { id: "sex_cad_abd", label: "Cadeira Abdutora (Foco Glúteo Médio)", yt: "cadeira abdutora gluteo medio execucao" },
+          { id: "sex_cad_adu", label: "Cadeira Adutora (Cybex / Life Fitness / Impulse)", yt: "cadeira adutora execucao correta" },
+          { id: "sex_cad_abd", label: "Cadeira Abdutora Glúteo Médio (Cybex / Life Fitness / Impulse)", yt: "cadeira abdutora gluteo medio execucao" },
           { id: "sex_copen", label: "Copenhagen Plank (Joelho no Banco)", yt: "copenhagen plank adutor execucao" }
         ],
         optionsStd: [
-          { id: "sex_cad_adu", label: "Cadeira Adutora", yt: "cadeira adutora execucao correta" },
+          { id: "sex_cad_adu", label: "Cadeira Adutora (Cybex / Life Fitness / Impulse)", yt: "cadeira adutora execucao correta" },
           { id: "sex_copen", label: "Copenhagen Plank", yt: "copenhagen plank adutor execucao" }
         ]
       },
@@ -516,12 +520,12 @@ export const WORKOUT_DB = {
         sets: 4, reps: "12-15", rest: 60, rir: "1-2",
         obs: "O sóleo absorve grande impacto nas frenagens do society.",
         optionsSafe: [
-          { id: "sex_pan_sent", label: "Panturrilha Sentado na Máquina", yt: "panturrilha sentado maquina execucao correta" },
-          { id: "sex_pan_leg", label: "Panturrilha no Leg Press (Joelhos Flexionados)", yt: "panturrilha no leg press execucao" }
+          { id: "sex_pan_sent", label: "Panturrilha Sentado Máquina (Hammer Strength / Panatta / Realleader)", yt: "panturrilha sentado maquina execucao correta" },
+          { id: "sex_pan_leg", label: "Panturrilha no Leg Press (Hammer Strength / Hoist)", yt: "panturrilha no leg press execucao" }
         ],
         optionsStd: [
-          { id: "sex_pan_sent", label: "Panturrilha Sentado na Máquina", yt: "panturrilha sentado maquina execucao correta" },
-          { id: "sex_pan_leg", label: "Panturrilha no Leg Press", yt: "panturrilha no leg press execucao" }
+          { id: "sex_pan_sent", label: "Panturrilha Sentado Máquina (Hammer Strength / Panatta / Realleader)", yt: "panturrilha sentado maquina execucao correta" },
+          { id: "sex_pan_leg", label: "Panturrilha no Leg Press (Hammer Strength / Hoist)", yt: "panturrilha no leg press execucao" }
         ]
       },
       {
@@ -532,12 +536,12 @@ export const WORKOUT_DB = {
         sets: 3, reps: "12/lado", rest: 60, rir: "-",
         obs: "Protege a coluna contra forças rotacionais em disputas de corpo e chutes.",
         optionsSafe: [
-          { id: "sex_pal_pe", label: "Pallof Press na Polia Média (Em Pé)", yt: "pallof press polia execucao correta" },
-          { id: "sex_pal_ajo", label: "Pallof Press Semi-Ajoelhado", yt: "half kneeling pallof press semi ajoelhado" }
+          { id: "sex_pal_pe", label: "Pallof Press Polia Média em Pé (Life Fitness / Cybex / Impulse)", yt: "pallof press polia execucao correta" },
+          { id: "sex_pal_ajo", label: "Pallof Press Semi-Ajoelhado (Life Fitness / Cybex)", yt: "half kneeling pallof press semi ajoelhado" }
         ],
         optionsStd: [
-          { id: "sex_pal_pe", label: "Pallof Press na Polia Média (Em Pé)", yt: "pallof press polia execucao correta" },
-          { id: "sex_pal_ajo", label: "Pallof Press Semi-Ajoelhado", yt: "half kneeling pallof press semi ajoelhado" }
+          { id: "sex_pal_pe", label: "Pallof Press Polia Média em Pé (Life Fitness / Cybex / Impulse)", yt: "pallof press polia execucao correta" },
+          { id: "sex_pal_ajo", label: "Pallof Press Semi-Ajoelhado (Life Fitness / Cybex)", yt: "half kneeling pallof press semi ajoelhado" }
         ]
       }
     ]
@@ -545,4 +549,3 @@ export const WORKOUT_DB = {
 };
 
 // ANATOMY_DB substituído pelo motor anatômico interativo (BIOMECH_PROFILES + SVG Frente/Costas + Animação)
-

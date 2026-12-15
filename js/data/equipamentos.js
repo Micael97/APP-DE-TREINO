@@ -5,16 +5,17 @@ export const VARIATION_OBS = {
   sup_inc_halt: "Banco inclinado a 30–45°, pés firmes no chão e escápulas retraídas. Controla a descida sem arquear a lombar.",
   sup_halt: "Banco reto com pés firmes no chão (ou apoiados no banco/step se arquear incomodar a lombar). Cotovelos a ~45° do tronco.",
   sup_bar: "Banco reto com barra: escápulas encaixadas, abdômen firme (bracing) e descida controlada até a linha do peito sem quicar.",
-  sup_maq: "Costas 100% apoiadas no encosto; ajuste o assento na linha média do peitoral para máximo controle e zero sobrecarga lombar.",
+  sup_maq: "Hammer Strength / Panatta (MovFit): ajuste o banco para as manoplas alinharem na linha média do peitoral; braços independentes corrigem assimetrias com zero sobrecarga lombar.",
+  sup_hoist: "Hoist ROC-IT / Cybex (MovFit): deixe o assento basculante da Hoist acompanhar o arco natural do movimento, mantendo escápulas encaixadas e lombar 100% protegida.",
   // SEGUNDA - Remada
-  rem_cav_apoio: "Peito 100% apoiado no encosto para zerar cisalhamento lombar. Puxe conduzindo os cotovelos para trás e esmague as escápulas.",
+  rem_cav_apoio: "Panatta / Realleader Cavalinho (MovFit): ajuste a altura do apoio para o esterno ficar firme no estofado, zerando cisalhamento lombar. Puxe conduzindo os cotovelos para trás.",
   rem_banco45: "Peito apoiado no banco inclinado a 45° com halteres. Coluna neutra do início ao fim, puxando em direção ao quadril.",
-  rem_maq_art: "Peito firme no apoio frontal da máquina articulada; puxe sem girar o tronco e controle a volta alongando as dorsais.",
+  rem_maq_art: "Hammer Strength Iso-Lateral / Hoist (MovFit): peito firme no apoio frontal; use os braços independentes (ou o balanço da Hoist) para alongar bem as dorsais sem girar o tronco.",
   rem_curv_bar: "Barra livre: mantenha coluna neutra com bracing abdominal forte (sem arredondar a lombar) e puxe a barra em direção ao umbigo.",
   rem_cav_livre: "Barra T livre: joelhos semiflexionados, quadril encaixado para trás e coluna totalmente neutra evitando balanço do tronco.",
   // SEGUNDA - Desenvolvimento
   des_halt: "Banco a 80–85° com costas coladas no encosto; contraia o abdômen para não hiperestender a lombar ao empurrar acima da cabeça.",
-  des_maq: "Costas totalmente apoiadas na máquina articulada; empurre sem desencostar a lombar e controle a descida até a linha das orelhas.",
+  des_maq: "Hammer Strength / Panatta Shoulder Press (MovFit): ajuste o assento na linha dos ombros, costas coladas no encosto e empurre sem desencostar a lombar.",
   des_barra: "Desenvolvimento militar sentado com barra: glúteos e costas firmes, bracing abdominal ativo e descida controlada até a clavícula.",
   // SEGUNDA - Puxada
   pux_pron: "Pegada pronada aberta: inicie o movimento baixando os ombros (depressão escapular) e traga a barra até a parte superior do peito.",
@@ -23,6 +24,7 @@ export const VARIATION_OBS = {
   ele_halt_sent: "Sentado no banco: elimina qualquer balanço da lombar. Eleve os halteres no plano escapular (leve ângulo à frente) até a linha dos ombros.",
   ele_polia: "Polia baixa unilateral: tensão contínua desde o início do movimento; mantenha o tronco firme sem inclinar demais para o lado.",
   ele_halt_pe: "Em pé com halteres: base firme, joelhos destravados e abdômen contraído para evitar impulso com a lombar.",
+  ele_maq_pan: "Panatta / Realleader Lateral Raise (MovFit): alinhe o eixo da máquina com o ombro, costas coladas no encosto e suba controlado sem encolher o trapézio.",
   // SEGUNDA - Bi-set A1 Tríceps
   tri_testa_halt: "Deitado no banco reto com halteres em pegada neutra protegendo cotovelos e punhos. Ir p/ A2 (15s transição).",
   tri_testa_polia: "Em pé ou inclinado na polia com corda/barra: cotovelos apontados à frente, abdômen firme para não arquear a lombar. Ir p/ A2 (15s).",
@@ -33,22 +35,22 @@ export const VARIATION_OBS = {
   bic_polia: "Em pé na polia baixa: joelhos destravados, abdômen travado e cotovelos fixos ao lado do corpo. Descansar 75s após A1+A2.",
   bic_bar_w: "Em pé com Barra W: postura estável sem jogar a lombar para trás na subida. Descansar 75s após A1+A2.",
   // TERÇA - Agachamento
-  aga_hack: "Hack Machine: sacro e lombar 100% colados no encosto; desça até o limite onde a pelve não descola do banco.",
-  aga_pend: "Agachamento Pêndulo: costas apoiadas o tempo todo, foco máximo em quadríceps com baixíssima carga na coluna lombar.",
-  aga_belt: "Belt Squat (cinto no quadril): zero carga axial nos discos vertebrais; mantenha o tronco ereto e desça controlado.",
+  aga_hack: "Hammer Strength / Cybex / Realleader Hack (MovFit): sacro e lombar 100% colados no encosto; pés na base baixa-média e desça até o limite sem descolar a pelve.",
+  aga_pend: "Panatta / Realleader Pendulum Squat (MovFit): melhor máquina da academia para quadríceps Lombar Safe — encaixe o batente de segurança e desça com controle total.",
+  aga_belt: "Hammer Strength / Panatta Belt Squat (MovFit): cinto firme na crista ilíaca, zero carga axial nos discos vertebrais; tronco ereto e joelhos alinhados.",
   aga_livre: "Agachamento livre com barra: bracing abdominal forte, peito aberto e descida controlada sem retroversão pélvica (butt wink).",
   // TERÇA - Cadeia Posterior
-  pos_hip_maq: "Elevação Pélvica na Máquina: máxima ativação de glúteo e posterior sem cisalhamento em L4-L5; segure 1s no topo sem hiperestender a lombar.",
+  pos_hip_maq: "Panatta / Realleader / Impulse Hip Thrust (MovFit): ajuste o cinto firme no quadril, queixo recolhido e segure 1s no topo sem hiperestender a lombar.",
   pos_hip_bar: "Elevação Pélvica com barra no banco: queixo levemente recolhido, empurre pelos calcanhares e contraia os glúteos no topo.",
   pos_hip_smith: "Elevação Pélvica no Smith guiado: pés alinhados a 90° no topo do movimento, mantendo costelas fechadas para proteger a lombar.",
   pos_rdl_bar: "RDL com barra: deslize a barra rente às coxas levando o quadril para trás com coluna neutra e joelhos levemente flexionados.",
   pos_rdl_halt: "RDL com halteres: halteres rentes às pernas, coluna travada neutra e alongamento controlado dos isquiotibiais até abaixo dos joelhos.",
   // TERÇA - Leg Press
   leg_45: "Leg Press 45°: proibido tirar o quadril do encosto no fundo do movimento; mantenha a lombar apoiada o tempo todo.",
-  leg_horiz: "Leg Press Horizontal: excelente opção Lombar Safe; empurre com o pé inteiro apoiado sem estender totalmente os joelhos.",
+  leg_horiz: "Hoist ROC-IT / Life Fitness Leg Press Horizontal (MovFit): excelente opção Lombar Safe — o movimento do assento reduz a pressão lombar; não trave os joelhos no topo.",
   leg_art: "Leg Press Articulado / Iso-Lateral: distribui a carga de forma simétrica mantendo o sacro firme no banco.",
   // TERÇA - Mesa Flexora
-  fle_mesa: "Mesa Flexora deitado: pressione o quadril contra o banco (evitando arquear a lombar) e segure 3s na descida excêntrica.",
+  fle_mesa: "Cybex / Panatta / Impulse Mesa Flexora (MovFit): alinhe o joelho com o eixo do rolo, pressione o quadril contra o banco (sem arquear a lombar) e controle 3s na volta.",
   fle_unilat: "Flexora Vertical unilateral em pé: quadril encaixado no apoio, controle a volta em 3s para blindar posteriores nos sprints.",
   // TERÇA - Panturrilha
   pan_leg45: "Panturrilha no Leg Press 45°: sem carga nos ombros/coluna; faça pausa de 2s no alongamento máximo embaixo.",
@@ -69,7 +71,7 @@ export const VARIATION_OBS = {
   // QUINTA - Barra / Puxada
   qui_bar_livre: "Barra Fixa livre: a suspensão ajuda a descomprimir os discos lombares; controle a descida sem balançar (RIR 2).",
   qui_bar_grav: "Barra Fixa no Graviton (assistida): aproveite a descompressão da coluna mantendo escápulas baixas e RIR 2.",
-  qui_pux_art: "Puxada Alta articulada: costas firmes, foque em puxar os cotovelos para baixo mantendo RIR 2.",
+  qui_pux_art: "Hammer Strength / Panatta Iso-Lateral Pulldown (MovFit): trave bem as coxas no apoio, puxe os cotovelos para baixo com braços independentes mantendo RIR 2.",
   // QUINTA - Remada
   qui_rem_serr: "Remada Unilateral Serrote com apoio triplo no banco: retira a carga da lombar; puxe o halter em direção ao quadril.",
   qui_rem_maq_uni: "Remada Unilateral na máquina apoiada: peito firme no encosto, puxe sem girar o tronco mantendo RIR 2.",
@@ -80,7 +82,7 @@ export const VARIATION_OBS = {
   qui_facepull: "Face Pull com corda na polia alta: puxe em direção à testa abrindo os cotovelos e rodando os ombros para fora.",
   // QUINTA - Elevação Lateral
   qui_ele_pol: "Polia baixa unilateral: tensão contínua sem impulso do tronco; leve o braço até a linha do ombro.",
-  qui_ele_maq: "Elevação Lateral sentado na máquina: costas apoiadas e foco isolado no deltoide lateral sem roubo.",
+  qui_ele_maq: "Elevação Lateral sentado na máquina: costas apoiadas e foco isolado no deltoide lateral sem roubo.", ele_maq_pan: "Elevação Lateral sentado na máquina: costas apoiadas e foco isolado no deltoide lateral sem roubo.",
   qui_ele_halt: "Elevação Lateral sentado com halteres: coluna apoiada, suba controlado no plano escapular.",
   // QUINTA - Bi-set B1 Bíceps
   qui_bic_inc: "Rosca Inclinada sentado (banco 45–60°): costas coladas no banco e cotovelos apontados para baixo. Ir p/ B2 (15s).",
@@ -96,11 +98,11 @@ export const VARIATION_OBS = {
   sex_bulg_halt: "Búlgaro com halteres: tronco levemente inclinado à frente, joelho alinhado com a ponta do pé e coluna neutra.",
   sex_bulg_smith: "Búlgaro no Smith: trilho guiado ajuda na estabilidade; posicione o pé da frente confortável sem dobrar a lombar.",
   // SEXTA - Extensora
-  sex_ext_bilat: "Cadeira Extensora bilateral: encosto bem ajustado apoiando toda a lombar, segure 1s no topo da contração.",
+  sex_ext_bilat: "Panatta / Cybex / Hoist Extensora (MovFit): ajuste o encosto alinhando o joelho ao eixo de rotação da máquina e segure 1s no topo da contração.",
   sex_ext_iso: "Protocolo Tendão Patelar: faça 2 séries de isometria (30s a ~60° de joelho) para analgesia antes das séries normais.",
   sex_ext_uni: "Cadeira Extensora unilateral: corrige assimetrias entre perna dominante e de apoio do chute.",
   // SEXTA - Flexora
-  sex_fle_cad: "Cadeira Flexora sentado bilateral: encosto firme e trava justa na coxa; alto estímulo nos posteriores com baixo custo neural.",
+  sex_fle_cad: "Panatta / Cybex / Hoist Cadeira Flexora (MovFit): trave o apoio de coxa bem justo (evita compensação do quadril) e controle 3s na fase excêntrica.",
   sex_fle_cad_uni: "Cadeira Flexora unilateral: equilibra força entre as pernas pós-jogo; controle a volta em 3s.",
   sex_fle_mesa: "Mesa Flexora (alternativa): pressione o quadril contra o banco sem arquear a lombar na subida.",
   // SEXTA - Adutores
@@ -157,7 +159,7 @@ export function getEquipIllustType(ex, activeOpt) {
     sup_inc_halt: "bench_incline_db", qui_sup_halt: "bench_incline_db",
     sup_halt: "bench_flat_db",
     sup_bar: "bench_flat_bar", qui_sup_smith: "bench_incline_smith",
-    sup_maq: "chest_press_machine", qui_sup_maq: "chest_press_machine",
+    sup_maq: "chest_press_machine", sup_hoist: "chest_press_machine", qui_sup_maq: "chest_press_machine",
 
     // Remadas
     rem_cav_apoio: "row_tbar_supported",
@@ -1302,4 +1304,3 @@ export function getHowToSteps(ex, activeOpt, warmupItem) {
     `<b>Séries, Reps & Ritmo:</b> Faça <b>${ex.reps} reps</b> (RIR ${ex.rir || "1-2"}), expirando na força (concêntrica) e controlando 2–3s no retorno (excêntrica).`
   ];
 }
-
