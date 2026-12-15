@@ -52,23 +52,23 @@ const MUSCLE_NAME_PATTERNS = {
 // Presets de câmera (foco automático na região do músculo principal)
 // Coordenadas normalizadas: corpo tem altura 2.0 (de y = -1.0 pés até y = +1.0 topo da cabeça)
 const FOCUS_PRESETS = {
-  chest:          { pos: [0.35, 0.38, 1.35], target: [0, 0.34, 0] },
-  shoulders:      { pos: [0.55, 0.50, 1.35], target: [0, 0.44, 0] },
-  shoulders_post: { pos: [-0.45, 0.48, -1.35], target: [0, 0.44, 0] },
-  biceps:         { pos: [0.75, 0.34, 1.25], target: [0, 0.28, 0] },
-  triceps:        { pos: [-0.70, 0.36, -1.25], target: [0, 0.30, 0] },
-  forearms:       { pos: [0.85, 0.12, 1.25], target: [0, 0.08, 0] },
-  core:           { pos: [0.30, 0.12, 1.38], target: [0, 0.12, 0] },
-  lats:           { pos: [0.40, 0.34, -1.40], target: [0, 0.30, 0] },
-  upperback:      { pos: [0.30, 0.46, -1.32], target: [0, 0.42, 0] },
-  traps:          { pos: [0.28, 0.58, -1.25], target: [0, 0.52, 0] },
-  glutes:         { pos: [0.45, -0.06, -1.35], target: [0, -0.06, 0] },
-  quads:          { pos: [0.35, -0.34, 1.45], target: [0, -0.34, 0] },
-  hamstrings:     { pos: [0.35, -0.36, -1.45], target: [0, -0.36, 0] },
-  adductors:      { pos: [0.22, -0.28, 1.40], target: [0, -0.28, 0] },
-  calves:         { pos: [0.35, -0.68, -1.30], target: [0, -0.68, 0] },
-  full_front:     { pos: [0.25, 0.10, 2.55], target: [0, 0.02, 0] },
-  full_back:      { pos: [0.25, 0.10, -2.55], target: [0, 0.02, 0] }
+  chest:          { pos: [0.35, 0.38, 1.95], target: [0, 0.34, 0] },
+  shoulders:      { pos: [0.55, 0.50, 1.95], target: [0, 0.44, 0] },
+  shoulders_post: { pos: [-0.45, 0.48, -1.95], target: [0, 0.44, 0] },
+  biceps:         { pos: [0.75, 0.34, 1.85], target: [0, 0.28, 0] },
+  triceps:        { pos: [-0.70, 0.36, -1.85], target: [0, 0.30, 0] },
+  forearms:       { pos: [0.85, 0.12, 1.85], target: [0, 0.08, 0] },
+  core:           { pos: [0.30, 0.12, 1.98], target: [0, 0.12, 0] },
+  lats:           { pos: [0.40, 0.34, -2.05], target: [0, 0.30, 0] },
+  upperback:      { pos: [0.30, 0.46, -1.95], target: [0, 0.42, 0] },
+  traps:          { pos: [0.28, 0.58, -1.85], target: [0, 0.52, 0] },
+  glutes:         { pos: [0.45, -0.06, -2.00], target: [0, -0.06, 0] },
+  quads:          { pos: [0.35, -0.34, 2.05], target: [0, -0.34, 0] },
+  hamstrings:     { pos: [0.35, -0.36, -2.05], target: [0, -0.36, 0] },
+  adductors:      { pos: [0.22, -0.28, 2.00], target: [0, -0.28, 0] },
+  calves:         { pos: [0.35, -0.68, -1.90], target: [0, -0.68, 0] },
+  full_front:     { pos: [0.20, 0.04, 3.25], target: [0, 0.0, 0] },
+  full_back:      { pos: [0.20, 0.04, -3.25], target: [0, 0.0, 0] }
 };
 
 let threeLibPromise = null;
@@ -116,19 +116,66 @@ async function loadAtlasAssets(libs) {
     });
     dracoLoader.dispose();
 
-    const root = gltf.scene;
-    // Normaliza escala (altura = 2.0 unidades) e centraliza no eixo (0, 0, 0)
-    const box = new THREE.Box3().setFromObject(root);
-    const size = new THREE.Vector3();
-    const center = new THREE.Vector3();
-    box.getSize(size);
-    box.getCenter(center);
-    const maxDim = Math.max(size.y, 0.001);
-    const scale = 2.0 / maxDim;
-    root.scale.setScalar(scale);
-    root.position.set(-center.x * scale, -center.y * scale, -center.z * scale);
+    const rawRoot = gltf.scene;
+    const pivot = new THREE.Group();
+    pivot.add(rawRoot);
 
-    cachedGltfScene = root;
+    // 1) Corrige modelos Z-up (BodyParts3D / Kinetic Atlas) para ficarem em pé no eixo Y-up
+    const rawBox = new THREE.Box3().setFromObject(rawRoot);
+    const rawSize = new THREE.Vector3();
+    rawBox.getSize(rawSize);
+    if (rawSize.z > rawSize.y && rawSize.z >= rawSize.x) {
+      rawRoot.rotation.x = -Math.PI / 2;
+    } else if (rawSize.x > rawSize.y && rawSize.x > rawSize.z) {
+      rawRoot.rotation.z = Math.PI / 2;
+    }
+    pivot.updateMatrixWorld(true);
+
+    // 2) Garante cabeça para cima (+Y) e peito voltado para frente (+Z) usando marcos anatômicos
+    let upperSumY = 0, upperCnt = 0, lowerSumY = 0, lowerCnt = 0;
+    let frontSumZ = 0, frontCnt = 0, backSumZ = 0, backCnt = 0;
+    const tmpBox = new THREE.Box3();
+    const tmpC = new THREE.Vector3();
+    rawRoot.traverse(obj => {
+      if (!obj.isMesh) return;
+      const nm = String(obj.name || "").toLowerCase();
+      const isUpper = /pectoral|deltoid|trapezius|sternocleidomastoid/.test(nm);
+      const isLower = /gastrocnemius|soleus|tibialis/.test(nm);
+      const isFront = /pectoral|rectus_abdominis|rectus abdominis/.test(nm);
+      const isBack = /latissimus|gluteus|trapezius/.test(nm);
+      if (isUpper || isLower || isFront || isBack) {
+        tmpBox.setFromObject(obj);
+        tmpBox.getCenter(tmpC);
+        if (isUpper) { upperSumY += tmpC.y; upperCnt++; }
+        if (isLower) { lowerSumY += tmpC.y; lowerCnt++; }
+        if (isFront) { frontSumZ += tmpC.z; frontCnt++; }
+        if (isBack) { backSumZ += tmpC.z; backCnt++; }
+      }
+    });
+    if (upperCnt && lowerCnt && (upperSumY / upperCnt) < (lowerSumY / lowerCnt)) {
+      rawRoot.rotation.x += Math.PI;
+      pivot.updateMatrixWorld(true);
+    }
+    if (frontCnt && backCnt && (frontSumZ / frontCnt) < (backSumZ / backCnt)) {
+      rawRoot.rotation.y += Math.PI;
+      pivot.updateMatrixWorld(true);
+    }
+
+    // 3) Normaliza escala pela MAIOR dimensão real (altura = 2.0) e centraliza em (0, 0, 0)
+    const finalBox = new THREE.Box3().setFromObject(pivot);
+    const finalSize = new THREE.Vector3();
+    const finalCenter = new THREE.Vector3();
+    finalBox.getSize(finalSize);
+    finalBox.getCenter(finalCenter);
+    const maxDim = Math.max(finalSize.x, finalSize.y, finalSize.z, 0.001);
+    const scale = 2.0 / maxDim;
+
+    const wrapper = new THREE.Group();
+    wrapper.add(pivot);
+    pivot.scale.setScalar(scale);
+    pivot.position.set(-finalCenter.x * scale, -finalCenter.y * scale, -finalCenter.z * scale);
+
+    cachedGltfScene = wrapper;
   }
 
   return { sceneTemplate: cachedGltfScene, muscleMap: cachedMuscleMap || {} };
@@ -268,9 +315,11 @@ function createRoleMaterial(THREE, role) {
   return new THREE.MeshStandardMaterial({
     color: 0x475569,
     emissive: 0x0f172a,
-    emissiveIntensity: 0.12,
-    roughness: 0.58,
-    metalness: 0.12
+    emissiveIntensity: 0.10,
+    roughness: 0.62,
+    metalness: 0.08,
+    transparent: true,
+    opacity: 0.58
   });
 }
 
@@ -369,7 +418,7 @@ export async function mountMuscle3D(containerId, profile) {
     controls.dampingFactor = 0.08;
     controls.enablePan = false;
     controls.minDistance = 0.75;
-    controls.maxDistance = 4.2;
+    controls.maxDistance = 5.5;
     controls.target.set(...preset.target);
     controls.autoRotate = false;
     controls.autoRotateSpeed = 1.8;
@@ -415,6 +464,31 @@ export async function mountMuscle3D(containerId, profile) {
 
       scene.add(model);
       usedRealisticGlb = true;
+
+      // Calcula enquadramento automático centrado nos músculos principais (agonistas)
+      model.updateMatrixWorld(true);
+      const agBox = new THREE.Box3();
+      animatedMeshes.forEach(m => {
+        if (m.userData.muscleRole === "agonist") agBox.expandByObject(m);
+      });
+      if (!agBox.isEmpty()) {
+        const agC = new THREE.Vector3();
+        const agS = new THREE.Vector3();
+        agBox.getCenter(agC);
+        agBox.getSize(agS);
+        const agList = (profile && profile.agonists) || [];
+        const isBackMuscle = agList.length > 0 && ["lats", "upperback", "traps", "glutes", "hamstrings", "calves", "shoulders_post"].includes(agList[0]);
+        const zSign = isBackMuscle ? -1 : 1;
+        const span = Math.max(agS.x, agS.y, agS.z, 0.35);
+        const dist = Math.max(1.55, Math.min(2.85, span * 2.15 + 0.95));
+        viewer.focusPreset = {
+          pos: [0.32 * zSign, agC.y + 0.06, dist * zSign],
+          target: [0, agC.y, 0]
+        };
+        camera.position.set(...viewer.focusPreset.pos);
+        controls.target.set(...viewer.focusPreset.target);
+        controls.update();
+      }
     } catch (glbErr) {
       if (viewer.disposed) return;
       const fallback = buildFallbackProceduralBody(THREE, agSet, sySet, anSet);

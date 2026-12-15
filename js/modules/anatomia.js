@@ -855,10 +855,35 @@ export function renderHowToModalContent(opts) {
       </div>
     `;
   } else {
+    const prof = opts.profile || null;
+    const bodyMapHtml = prof ? `
+      <div style="background:#0b1220; border:1px solid #334155; border-radius:12px; padding:10px; margin-bottom:10px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:6px;">
+          <span style="font-size:0.74rem; font-weight:800; color:#f8fafc;">🧍 Onde Pega (Mapa 2D — Frente & Costas)</span>
+          <span style="font-size:0.66rem; color:#6ee7b7; font-weight:700;">${prof.joint || ""}</span>
+        </div>
+        <div id="howto2dBodyMap">${buildDualBodySvgHtml()}</div>
+        <div style="display:flex; justify-content:center; gap:10px; flex-wrap:wrap; margin-top:6px; font-size:0.66rem; font-weight:700;">
+          <span style="color:#f87171;">🔴 Foco Principal</span>
+          <span style="color:#fbbf24;">🟠 Auxiliar</span>
+          <span style="color:#38bdf8;">🔵 Oposto / Estabilizador</span>
+        </div>
+        <div style="display:flex; flex-direction:column; gap:5px; margin-top:8px; font-size:0.72rem; line-height:1.35;">
+          ${prof.agonistText ? `<div style="background:rgba(239,68,68,0.12); border-left:3px solid #ef4444; padding:6px 8px; border-radius:6px; color:#fecaca;"><b>🔴 Principal:</b> ${prof.agonistText}</div>` : ""}
+          ${prof.synergistText ? `<div style="background:rgba(245,158,11,0.12); border-left:3px solid #f59e0b; padding:6px 8px; border-radius:6px; color:#fde68a;"><b>🟠 Auxiliar:</b> ${prof.synergistText}</div>` : ""}
+          ${prof.note ? `<div style="background:rgba(56,189,248,0.10); border-left:3px solid #38bdf8; padding:6px 8px; border-radius:6px; color:#bae6fd;"><b>💡 Dica Técnica:</b> ${prof.note}</div>` : ""}
+        </div>
+      </div>
+    ` : "";
+
     visualHtml = `
       <div style="width:100%;">
         ${visualModeBar}
-        ${buildEquipmentSvg(opts.illustType, opts.equipLabel)}
+        ${bodyMapHtml}
+        <div style="background:#0b1220; border:1px solid #334155; border-radius:12px; padding:8px;">
+          <div style="font-size:0.72rem; font-weight:800; color:#cbd5e1; margin-bottom:6px; text-align:center;">📐 Posição & Trajetória do Movimento</div>
+          ${buildEquipmentSvg(opts.illustType, opts.equipLabel)}
+        </div>
       </div>
     `;
   }
@@ -884,6 +909,17 @@ export function renderHowToModalContent(opts) {
     requestAnimationFrame(() => mountRealExercisePhoto(opts));
   } else if (howToVisualMode === "3d") {
     requestAnimationFrame(() => mountMuscle3D("muscle3dMount", opts.profile || null));
+  } else if (opts.profile) {
+    const map2d = document.getElementById("howto2dBodyMap");
+    if (map2d) {
+      map2d.querySelectorAll("[data-m]").forEach(el => {
+        const key = el.getAttribute("data-m");
+        el.classList.remove("m-agonist", "m-synergist", "m-antagonist");
+        if (opts.profile.agonists && opts.profile.agonists.includes(key)) el.classList.add("m-agonist");
+        else if (opts.profile.synergists && opts.profile.synergists.includes(key)) el.classList.add("m-synergist");
+        else if (opts.profile.antagonists && opts.profile.antagonists.includes(key)) el.classList.add("m-antagonist");
+      });
+    }
   }
 }
 
