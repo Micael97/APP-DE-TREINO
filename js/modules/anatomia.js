@@ -7,13 +7,332 @@ import { appState, getDayExercises, getOptionsForEx, getActiveOption } from "../
 import { selectEquipment } from "./treino.js";
 import { mountMuscle3D, unmountMuscle3D, setMuscle3DView } from "./anatomia3d.js";
 
-let howToVisualMode = "3d"; // "3d" ou "2d"
+let howToVisualMode = "photo"; // "photo" (real), "3d" (anatomia 3D), "2d" (desenho SVG)
 let lastHowToOpts = null;
+let photoToggleTimer = null;
+let photoActiveIdx = 0;
+let photoCurrentUrls = [];
+let photoAutoPlay = true;
+
+const PHOTO_DB_URLS = [
+  "https://cdn.jsdelivr.net/gh/yuhonas/free-exercise-db@main/dist/exercises.json",
+  "https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/dist/exercises.json"
+];
+const PHOTO_IMG_BASE = "https://cdn.jsdelivr.net/gh/yuhonas/free-exercise-db@main/exercises/";
+
+let _photoDbPromise = null;
+function loadExercisePhotoDb() {
+  if (_photoDbPromise) return _photoDbPromise;
+  _photoDbPromise = (async () => {
+    for (const url of PHOTO_DB_URLS) {
+      try {
+        const res = await fetch(url, { cache: "force-cache" });
+        if (res.ok) {
+          const data = await res.json();
+          if (Array.isArray(data) && data.length) return data;
+        }
+      } catch (_) {}
+    }
+    return [];
+  })();
+  return _photoDbPromise;
+}
+
+const EQUIP_PHOTO_QUERIES = {
+  // SEG - Sup A
+  rolo: "Upper Back-SMR",
+  rot4: "Cat Stretch",
+  disloc: "Shoulder Circles",
+  sup_inc_halt: "Incline Dumbbell Press",
+  sup_halt: "Dumbbell Bench Press",
+  sup_bar: "Barbell Bench Press - Medium Grip",
+  sup_maq: "Machine Bench Press",
+  sup_hoist: "Leverage Chest Press",
+  rem_cav_apoio: "Lying T-Bar Row",
+  rem_banco45: "Dumbbell Incline Row",
+  rem_maq_art: "Leverage Iso Row",
+  rem_curv_bar: "Bent Over Barbell Row",
+  rem_cav_livre: "T-Bar Row with Handle",
+  des_halt: "Seated Dumbbell Press",
+  des_maq: "Leverage Shoulder Press",
+  des_barra: "Seated Barbell Military Press",
+  pux_pron: "Wide-Grip Lat Pulldown",
+  pux_neut: "Close-Grip Front Lat Pulldown",
+  ele_halt_sent: "Seated Side Lateral Raise",
+  ele_polia: "Cable Seated Lateral Raise",
+  ele_maq_pan: "Side Lateral Raise",
+  ele_halt_pe: "Side Lateral Raise",
+  tri_testa_halt: "Lying Dumbbell Tricep Extension",
+  tri_testa_polia: "Cable Lying Triceps Extension",
+  tri_testa_w: "EZ-Bar Skullcrusher",
+  bic_halt_sent: "Alternate Incline Dumbbell Curl",
+  bic_mart_sent: "Hammer Curls",
+  bic_polia: "Cable Hammer Curls - Rope Attachment",
+  bic_bar_w: "EZ-Bar Curl",
+
+  // TER - Inf A
+  mob_torn: "Ankle Circles",
+  mob_9090: "Hip Circles (standing)",
+  mob_band: "Side Lying Hip Raise",
+  aga_hack: "Hack Squat",
+  aga_pend: "Hack Squat",
+  aga_belt: "Barbell Squat",
+  aga_livre: "Barbell Full Squat",
+  pos_hip_maq: "Barbell Hip Thrust",
+  pos_hip_bar: "Barbell Hip Thrust",
+  pos_hip_smith: "Barbell Hip Thrust",
+  pos_rdl_bar: "Romanian Deadlift",
+  pos_rdl_halt: "Romanian Deadlift With Dumbbells",
+  leg_45: "Leg Press",
+  leg_horiz: "Leg Press",
+  leg_art: "Leg Press",
+  fle_mesa: "Lying Leg Curls",
+  fle_unilat: "Standing Leg Curl",
+  pan_leg45: "Calf Press On The Leg Press Machine",
+  pan_leg_h: "Calf Press On The Leg Press Machine",
+  pan_sent: "Seated Calf Raise",
+  pan_pe_maq: "Standing Calf Raises",
+  pan_smith: "Smith Machine Calf Raise",
+  cor_birddog: "Superman",
+  cor_sideplank: "Side Bridge",
+  cor_deadbug: "Dead Bug",
+  cor_roda: "Ab Roller",
+  cor_prancha: "Plank",
+
+  // QUI - Sup B + Jogo
+  qui_psoas: "Kneeling Hip Flexor",
+  qui_cossack: "Side Lunge",
+  qui_escap: "Band Pull Apart",
+  qui_sup_halt: "Incline Dumbbell Press",
+  qui_sup_maq: "Leverage Incline Chest Press",
+  qui_sup_smith: "Smith Machine Incline Bench Press",
+  qui_bar_livre: "Pullups",
+  qui_bar_grav: "Band Assisted Pull-Up",
+  qui_pux_art: "Full Range-Of-Motion Lat Pulldown",
+  qui_rem_serr: "One-Arm Dumbbell Row",
+  qui_rem_maq_uni: "Leverage Iso Row",
+  qui_rem_baixa: "Seated Cable Rows",
+  qui_cru_maq: "Reverse Machine Flyes",
+  qui_cru_pol: "Cable Rear Delt Fly",
+  qui_facepull: "Face Pull",
+  qui_ele_pol: "One-Arm Side Laterals",
+  qui_ele_maq: "Seated Side Lateral Raise",
+  qui_ele_halt: "Seated Side Lateral Raise",
+  qui_bic_inc: "Incline Dumbbell Curl",
+  qui_bic_scott_m: "Machine Preacher Curls",
+  qui_bic_scott_w: "Preacher Curl",
+  qui_tri_corda: "Triceps Pushdown - Rope Attachment",
+  qui_tri_barra_v: "Triceps Pushdown - V-Bar Attachment",
+
+  // SEX - Inf B
+  sex_lib_mio: "Quadriceps-SMR",
+  sex_cat_cow: "Cat Stretch",
+  sex_wgs: "World's Greatest Stretch",
+  sex_leg_uni_45: "Single Leg Press",
+  sex_leg_uni_h: "Single Leg Press",
+  sex_bulg_apoio: "Single Leg Split Squat",
+  sex_bulg_halt: "Dumbbell Lunges",
+  sex_bulg_smith: "Smith Single-Leg Split Squat",
+  sex_ext_bilat: "Leg Extensions",
+  sex_ext_iso: "Leg Extensions",
+  sex_ext_uni: "Single-Leg Leg Extension",
+  sex_fle_cad: "Seated Leg Curl",
+  sex_fle_cad_uni: "Seated Leg Curl",
+  sex_fle_mesa: "Lying Leg Curls",
+  sex_cad_adu: "Thigh Adductor",
+  sex_cad_abd: "Thigh Abductor",
+  sex_copen: "Side Bridge",
+  sex_pan_sent: "Seated Calf Raise",
+  sex_pan_leg: "Calf Press On The Leg Press Machine",
+  sex_pal_pe: "Pallof Press",
+  sex_pal_ajo: "Pallof Press With Rotation"
+};
+
+const ILLUST_FALLBACK_QUERY = {
+  bench_incline: "Incline Dumbbell Press",
+  bench_flat: "Dumbbell Bench Press",
+  machine_press: "Machine Bench Press",
+  row_machine: "Leverage Iso Row",
+  row_free: "Bent Over Barbell Row",
+  shoulder_press: "Seated Dumbbell Press",
+  lat_pulldown: "Wide-Grip Lat Pulldown",
+  pullup: "Pullups",
+  lateral_raise: "Side Lateral Raise",
+  triceps_skull: "Lying Dumbbell Tricep Extension",
+  triceps_pushdown: "Triceps Pushdown - Rope Attachment",
+  biceps_curl: "Dumbbell Bicep Curl",
+  preacher_curl: "Preacher Curl",
+  rear_delt: "Reverse Machine Flyes",
+  hack_squat: "Hack Squat",
+  barbell_squat: "Barbell Full Squat",
+  hip_thrust: "Barbell Hip Thrust",
+  rdl: "Romanian Deadlift With Dumbbells",
+  leg_press: "Leg Press",
+  leg_extension: "Leg Extensions",
+  leg_curl: "Seated Leg Curl",
+  adductor: "Thigh Adductor",
+  calf_raise: "Seated Calf Raise",
+  bulgarian: "Single Leg Split Squat",
+  core_plank: "Plank",
+  pallof: "Pallof Press",
+  foam_roller: "Upper Back-SMR"
+};
+
+function normQuery(s) {
+  return String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+}
+
+function findExercisePhotoEntry(db, optId, equipLabel, illustType) {
+  if (!Array.isArray(db) || !db.length) return null;
+  const target = EQUIP_PHOTO_QUERIES[optId] || ILLUST_FALLBACK_QUERY[illustType] || equipLabel || "";
+  const tNorm = normQuery(target);
+  if (!tNorm) return null;
+
+  // 1) Exact normalized match
+  const exact = db.find(e => e.images && e.images.length && normQuery(e.name) === tNorm);
+  if (exact) return exact;
+
+  // 2) Substring match
+  const sub = db.find(e => e.images && e.images.length && (normQuery(e.name).includes(tNorm) || tNorm.includes(normQuery(e.name))));
+  if (sub) return sub;
+
+  // 3) Token overlap score
+  const tokens = tNorm.split(" ").filter(w => w.length > 2);
+  let best = null, bestScore = 0;
+  for (const e of db) {
+    if (!e.images || !e.images.length) continue;
+    const eNorm = normQuery(e.name);
+    let score = 0;
+    for (const tk of tokens) {
+      if (eNorm.includes(tk)) score += 2;
+    }
+    if (score > bestScore) {
+      bestScore = score;
+      best = e;
+    }
+  }
+  return bestScore >= 2 ? best : null;
+}
+
+function stopPhotoToggleLoop() {
+  if (photoToggleTimer !== null) {
+    clearInterval(photoToggleTimer);
+    photoToggleTimer = null;
+  }
+}
+
+function updatePhotoFrameDom() {
+  const img = document.getElementById("howtoRealPhotoImg");
+  const badge = document.getElementById("howtoPhotoStepBadge");
+  const btn0 = document.getElementById("howtoPhotoBtn0");
+  const btn1 = document.getElementById("howtoPhotoBtn1");
+  const playBtn = document.getElementById("howtoPhotoPlayBtn");
+  if (!img || !photoCurrentUrls.length) return;
+  const idx = photoActiveIdx % photoCurrentUrls.length;
+  img.src = photoCurrentUrls[idx];
+  if (badge) {
+    badge.textContent = idx === 0
+      ? `1/${photoCurrentUrls.length} • Posição Inicial`
+      : `2/${photoCurrentUrls.length} • Execução / Final`;
+  }
+  if (btn0) btn0.classList.toggle("active", idx === 0);
+  if (btn1) btn1.classList.toggle("active", idx === 1);
+  if (playBtn) playBtn.textContent = photoAutoPlay ? "⏸ Pausar" : "▶ Animar";
+}
+
+function startPhotoToggleLoop() {
+  stopPhotoToggleLoop();
+  if (!photoAutoPlay || photoCurrentUrls.length < 2) return;
+  photoToggleTimer = setInterval(() => {
+    const img = document.getElementById("howtoRealPhotoImg");
+    if (!img) { stopPhotoToggleLoop(); return; }
+    photoActiveIdx = (photoActiveIdx + 1) % photoCurrentUrls.length;
+    updatePhotoFrameDom();
+  }, 1250);
+}
+
+async function mountRealExercisePhoto(opts) {
+  stopPhotoToggleLoop();
+  const stage = document.getElementById("howtoPhotoStage");
+  if (!stage) return;
+
+  const db = await loadExercisePhotoDb();
+  // Confirm stage is still in DOM for this modal
+  if (!document.getElementById("howtoPhotoStage")) return;
+
+  const entry = findExercisePhotoEntry(db, opts.optId, opts.equipLabel, opts.illustType);
+  if (!entry || !entry.images || !entry.images.length) {
+    stage.innerHTML = `
+      <div style="font-size:0.72rem; color:#94a3b8; text-align:center; margin-bottom:6px;">📐 Exibindo esquema ilustrativo (foto indisponível para esta variação)</div>
+      ${buildEquipmentSvg(opts.illustType, opts.equipLabel)}
+    `;
+    return;
+  }
+
+  photoCurrentUrls = entry.images.slice(0, 2).map(p => PHOTO_IMG_BASE + p);
+  photoActiveIdx = 0;
+  photoAutoPlay = true;
+
+  // Preload second frame silently so switching is instant
+  if (photoCurrentUrls[1]) {
+    const pre = new Image();
+    pre.src = photoCurrentUrls[1];
+  }
+
+  const hasTwo = photoCurrentUrls.length > 1;
+  stage.innerHTML = `
+    <div style="position:relative; width:100%; border-radius:12px; overflow:hidden; border:1px solid #334155; background:#0b1220; min-height:220px; display:flex; align-items:center; justify-content:center; cursor:pointer;" onclick="stepHowToPhoto()">
+      <img id="howtoRealPhotoImg" src="${photoCurrentUrls[0]}" alt="${opts.equipLabel}" style="width:100%; max-height:270px; object-fit:contain; display:block; background:#0b1220;" onerror="fallbackHowToPhotoToSvg()" />
+      <span id="howtoPhotoStepBadge" style="position:absolute; top:8px; left:8px; background:rgba(15,23,42,0.86); color:#f8fafc; border:1px solid rgba(148,163,184,0.35); border-radius:999px; padding:3px 10px; font-size:0.68rem; font-weight:800;">1/${photoCurrentUrls.length} • Posição Inicial</span>
+    </div>
+    ${hasTwo ? `
+      <div style="display:flex; justify-content:center; gap:6px; flex-wrap:wrap; margin-top:8px;">
+        <button type="button" id="howtoPhotoBtn0" class="anat-pill-btn active" onclick="setHowToPhotoFrame(0)">1️⃣ Posição Inicial</button>
+        <button type="button" id="howtoPhotoBtn1" class="anat-pill-btn" onclick="setHowToPhotoFrame(1)">2️⃣ Execução</button>
+        <button type="button" id="howtoPhotoPlayBtn" class="anat-pill-btn" onclick="toggleHowToPhotoPlay()">⏸ Pausar</button>
+      </div>
+    ` : ""}
+    <div style="font-size:0.62rem; color:#64748b; text-align:center; margin-top:5px;">Referência visual: ${entry.name} • Toque na imagem para alternar</div>
+  `;
+  startPhotoToggleLoop();
+}
+
 if (typeof window !== "undefined") {
   window.setMuscle3DView = setMuscle3DView;
-  window.toggleHowToVisualMode = () => {
-    howToVisualMode = howToVisualMode === "3d" ? "2d" : "3d";
+  window.setHowToVisualMode = (mode) => {
+    howToVisualMode = mode || "photo";
     if (lastHowToOpts) renderHowToModalContent(lastHowToOpts);
+  };
+  window.toggleHowToVisualMode = () => {
+    howToVisualMode = howToVisualMode === "photo" ? "3d" : (howToVisualMode === "3d" ? "2d" : "photo");
+    if (lastHowToOpts) renderHowToModalContent(lastHowToOpts);
+  };
+  window.setHowToPhotoFrame = (idx) => {
+    photoAutoPlay = false;
+    stopPhotoToggleLoop();
+    photoActiveIdx = Number(idx) || 0;
+    updatePhotoFrameDom();
+  };
+  window.stepHowToPhoto = () => {
+    if (photoCurrentUrls.length < 2) return;
+    photoActiveIdx = (photoActiveIdx + 1) % photoCurrentUrls.length;
+    updatePhotoFrameDom();
+  };
+  window.toggleHowToPhotoPlay = () => {
+    photoAutoPlay = !photoAutoPlay;
+    updatePhotoFrameDom();
+    if (photoAutoPlay) startPhotoToggleLoop();
+    else stopPhotoToggleLoop();
+  };
+  window.fallbackHowToPhotoToSvg = () => {
+    stopPhotoToggleLoop();
+    const stage = document.getElementById("howtoPhotoStage");
+    if (stage && lastHowToOpts) {
+      stage.innerHTML = `
+        <div style="font-size:0.70rem; color:#fbbf24; text-align:center; margin-bottom:6px;">⚠️ Sem conexão para foto real — exibindo esquema 2D</div>
+        ${buildEquipmentSvg(lastHowToOpts.illustType, lastHowToOpts.equipLabel)}
+      `;
+    }
   };
 }
 
@@ -114,6 +433,7 @@ export function buildDualBodySvgHtml() {
 
 
 export function renderMuscleModalContent(profile, pillsHtml) {
+  stopPhotoToggleLoop();
   unmountMuscle3D();
   currentModalProfile = profile;
   const body = document.getElementById("muscleModalBody");
@@ -476,6 +796,7 @@ export function switchMuscleModalMode(mode) {
 
 export function renderHowToModalContent(opts) {
   stopMuscleAnimLoop();
+  stopPhotoToggleLoop();
   unmountMuscle3D();
   lastHowToOpts = opts;
   const body = document.getElementById("muscleModalBody");
@@ -489,33 +810,52 @@ export function renderHowToModalContent(opts) {
   `).join("");
   const ytHtml = opts.yt ? `<a class="yt-btn" style="display:inline-flex; justify-content:center; width:100%; margin-top:8px; padding:9px 12px; font-size:0.78rem;" href="https://www.youtube.com/results?search_query=${encodeURIComponent(opts.yt)}" target="_blank" rel="noopener">▶ Ver "${opts.equipLabel}" no YouTube</a>` : "";
 
-  const is3D = howToVisualMode === "3d";
-  const visualHtml = is3D ? `
-    <div style="width:100%; position:relative;">
-      <div id="m3dStatusBadge" style="font-size:0.70rem; color:#93c5fd; font-weight:700; text-align:center; margin-bottom:6px;">⏳ Carregando anatomia 3D realista...</div>
-      <div id="muscle3dMount" style="width:100%; height:300px; border-radius:12px; overflow:hidden; border:1px solid #334155; background:#0b1220; touch-action:none;"></div>
-      <div style="display:flex; justify-content:center; gap:10px; flex-wrap:wrap; margin-top:7px; font-size:0.68rem; font-weight:700;">
-        <span style="color:#f87171;">🔴 Foco Principal</span>
-        <span style="color:#fbbf24;">🟡 Sinergista</span>
-        <span style="color:#38bdf8;">🔵 Estabilizador</span>
-      </div>
-      <div style="display:flex; justify-content:center; gap:6px; flex-wrap:wrap; margin-top:8px;">
-        <button type="button" class="anat-pill-btn active" onclick="setMuscle3DView('focus')">🎯 Focar Músculo</button>
-        <button type="button" class="anat-pill-btn" onclick="setMuscle3DView('front')">👤 Frente</button>
-        <button type="button" class="anat-pill-btn" onclick="setMuscle3DView('back')">🔄 Costas</button>
-        <button type="button" id="m3dRotateBtn" class="anat-pill-btn" onclick="setMuscle3DView('rotate')">▶ Girar 360°</button>
-        <button type="button" class="anat-pill-btn" onclick="toggleHowToVisualMode()">📐 Ver Desenho 2D</button>
-      </div>
-      <div style="font-size:0.62rem; color:#64748b; text-align:center; margin-top:5px;">Anatomia 3D: BodyParts3D / Kinetic Atlas (CC BY 4.0)</div>
-    </div>
-  ` : `
-    <div style="width:100%;">
-      ${buildEquipmentSvg(opts.illustType, opts.equipLabel)}
-      <div style="display:flex; justify-content:center; margin-top:8px;">
-        <button type="button" class="anat-pill-btn active" onclick="toggleHowToVisualMode()">🧬 Voltar ao Sistema Muscular 3D</button>
-      </div>
+  const visualModeBar = `
+    <div style="display:flex; justify-content:center; gap:6px; flex-wrap:wrap; margin-bottom:10px;">
+      <button type="button" class="anat-pill-btn ${howToVisualMode === "photo" ? "active" : ""}" onclick="setHowToVisualMode('photo')">📸 Foto do Aparelho</button>
+      <button type="button" class="anat-pill-btn ${howToVisualMode === "3d" ? "active" : ""}" onclick="setHowToVisualMode('3d')">🧬 Músculos 3D</button>
+      <button type="button" class="anat-pill-btn ${howToVisualMode === "2d" ? "active" : ""}" onclick="setHowToVisualMode('2d')">📐 Esquema 2D</button>
     </div>
   `;
+
+  let visualHtml = "";
+  if (howToVisualMode === "photo") {
+    visualHtml = `
+      <div style="width:100%; position:relative;">
+        ${visualModeBar}
+        <div id="howtoPhotoStage" style="width:100%;">
+          <div style="height:220px; border-radius:12px; border:1px solid #334155; background:#0b1220; display:flex; align-items:center; justify-content:center; color:#93c5fd; font-size:0.78rem; font-weight:700;">⏳ Carregando foto real do aparelho...</div>
+        </div>
+      </div>
+    `;
+  } else if (howToVisualMode === "3d") {
+    visualHtml = `
+      <div style="width:100%; position:relative;">
+        ${visualModeBar}
+        <div id="m3dStatusBadge" style="font-size:0.70rem; color:#93c5fd; font-weight:700; text-align:center; margin-bottom:6px;">⏳ Carregando anatomia 3D realista...</div>
+        <div id="muscle3dMount" style="width:100%; height:300px; border-radius:12px; overflow:hidden; border:1px solid #334155; background:#0b1220; touch-action:none;"></div>
+        <div style="display:flex; justify-content:center; gap:10px; flex-wrap:wrap; margin-top:7px; font-size:0.68rem; font-weight:700;">
+          <span style="color:#f87171;">🔴 Foco Principal</span>
+          <span style="color:#fbbf24;">🟡 Sinergista</span>
+          <span style="color:#38bdf8;">🔵 Estabilizador</span>
+        </div>
+        <div style="display:flex; justify-content:center; gap:6px; flex-wrap:wrap; margin-top:8px;">
+          <button type="button" class="anat-pill-btn active" onclick="setMuscle3DView('focus')">🎯 Focar Músculo</button>
+          <button type="button" class="anat-pill-btn" onclick="setMuscle3DView('front')">👤 Frente</button>
+          <button type="button" class="anat-pill-btn" onclick="setMuscle3DView('back')">🔄 Costas</button>
+          <button type="button" id="m3dRotateBtn" class="anat-pill-btn" onclick="setMuscle3DView('rotate')">▶ Girar 360°</button>
+        </div>
+        <div style="font-size:0.62rem; color:#64748b; text-align:center; margin-top:5px;">Anatomia 3D: BodyParts3D / Kinetic Atlas (CC BY 4.0)</div>
+      </div>
+    `;
+  } else {
+    visualHtml = `
+      <div style="width:100%;">
+        ${visualModeBar}
+        ${buildEquipmentSvg(opts.illustType, opts.equipLabel)}
+      </div>
+    `;
+  }
 
   body.innerHTML = `
     ${opts.pillsHtml || ""}
@@ -534,7 +874,9 @@ export function renderHowToModalContent(opts) {
     </div>
   `;
 
-  if (is3D) {
+  if (howToVisualMode === "photo") {
+    requestAnimationFrame(() => mountRealExercisePhoto(opts));
+  } else if (howToVisualMode === "3d") {
     requestAnimationFrame(() => mountMuscle3D("muscle3dMount", opts.profile || null));
   }
 }
@@ -583,6 +925,7 @@ export function openMuscleModalForEx(exId, mode, forcedOptId) {
     renderHowToModalContent({
       pillsHtml,
       varPickerHtml,
+      optId: activeOpt ? activeOpt.id : ex.id,
       illustType: getEquipIllustType(ex, activeOpt),
       equipLabel: (activeOpt ? activeOpt.label : ex.sheetName),
       steps: getHowToSteps(ex, activeOpt, null),
@@ -652,6 +995,7 @@ export function openMuscleModalForDay(mode) {
 
 export function closeMuscleModal() {
   stopMuscleAnimLoop();
+  stopPhotoToggleLoop();
   unmountMuscle3D();
   document.getElementById("muscleModal").classList.add("hidden");
 }
@@ -678,6 +1022,7 @@ export function openMuscleModalForWarmupItem(itemId, mode) {
     document.getElementById("muscleModalSub").textContent = item.name;
     renderHowToModalContent({
       pillsHtml,
+      optId: item.id,
       illustType: getEquipIllustType({ id: item.id, sheetName: item.name }, null),
       equipLabel: item.muscle,
       steps: getHowToSteps(null, null, item),

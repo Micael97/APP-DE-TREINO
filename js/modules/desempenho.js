@@ -47,6 +47,132 @@ export function renderSvgHorizontalBars(containerId, labels, values, colors, uni
   el.innerHTML = `<svg viewBox="0 0 ${chartW} ${h}" role="img" aria-label="Gráfico de barras">${rows}</svg>`;
 }
 
+let radarMetricMode = "exercicios"; // "exercicios" | "series" | "volume"
+if (typeof window !== "undefined") {
+  window.setRadarMetricMode = (mode) => {
+    radarMetricMode = mode || "exercicios";
+    renderPerformanceTab();
+  };
+}
+
+export function renderSvgRadarChart(containerId, axes, values, topGroupName, topValue, unitLabel) {
+  const el = document.getElementById(containerId);
+  if (!el) return;
+
+  const w = 360, h = 312;
+  const cx = 180, cy = 156;
+  const R = 88;
+  const n = axes.length;
+  const maxVal = Math.max(...values, 1);
+  const hasAnyData = values.some(v => v > 0);
+
+  // Concentric dark disc + 4 rings
+  let bg = `<circle cx="${cx}" cy="${cy}" r="${R}" fill="#2b2f38" stroke="rgba(255,255,255,0.08)" stroke-width="1"/>`;
+  for (let ring = 1; ring <= 3; ring++) {
+    const rr = (R * ring) / 4;
+    bg += `<circle cx="${cx}" cy="${cy}" r="${rr.toFixed(1)}" fill="none" stroke="rgba(255,255,255,0.07)" stroke-width="1"/>`;
+  }
+
+  // Radial spokes + perimeter labels
+  let spokes = "";
+  let labelsSvg = "";
+  const pts = [];
+  const dots = [];
+
+  for (let i = 0; i < n; i++) {
+    const angle = (-Math.PI / 2) + (i * 2 * Math.PI) / n;
+    const cosA = Math.cos(angle);
+    const sinA = Math.sin(angle);
+    const xEnd = cx + R * cosA;
+    const yEnd = cy + R * sinA;
+    spokes += `<line x1="${cx}" y1="${cy}" x2="${xEnd.toFixed(1)}" y2="${yEnd.toFixed(1)}" stroke="rgba(255,255,255,0.07)" stroke-width="1"/>`;
+
+    // Label placement around circle
+    const lblR = R + 22;
+    const lx = cx + lblR * cosA;
+    const ly = cy + lblR * sinA + (Math.abs(sinA) < 0.2 ? 3.5 : (sinA > 0 ? 7 : -2));
+    let anchor = "middle";
+    if (cosA > 0.25) anchor = "start";
+    else if (cosA < -0.25) anchor = "end";
+    const lxAdj = anchor === "start" ? lx - 4 : (anchor === "end" ? lx + 4 : lx);
+    labelsSvg += `<text x="${lxAdj.toFixed(1)}" y="${ly.toFixed(1)}" text-anchor="${anchor}" fill="#e2e8f0" font-size="9.5" font-weight="700" letter-spacing="0.4">${axes[i]}</text>`;
+
+    // Data point radius (6% base floor so polygon shape stays crisp like MovFit)
+    const rawVal = Number(values[i]) || 0;
+    const ratio = hasAnyData ? (rawVal > 0 ? 0.14 + 0.78 * (rawVal / maxVal) : 0.06) : 0.06;
+    const px = cx + R * ratio * cosA;
+    const py = cy + R * ratio * sinA;
+    pts.push(`${px.toFixed(1)},${py.toFixed(1)}`);
+    if (rawVal > 0) {
+      dots.push(`<circle cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="3.4" fill="#f43f5e" stroke="#fff1f2" stroke-width="1"/>`);
+    }
+  }
+
+  const polySvg = hasAnyData
+    ? `<polygon points="${pts.join(" ")}" fill="rgba(244,63,94,0.22)" stroke="#f43f5e" stroke-width="2.6" stroke-linejoin="round"/>${dots.join("")}`
+    : `<circle cx="${cx}" cy="${cy}" r="5" fill="rgba(244,63,94,0.35)" stroke="#f43f5e" stroke-width="1.8"/>`;
+
+  const formattedTopVal = topValue > 0 ? topValue.toLocaleString("pt-BR") : "0";
+  const topTitle = topValue > 0 ? topGroupName : "Sem registros no período";
+
+  el.innerHTML = `
+    <div style="display:flex; flex-direction:column; gap:10px;">
+      <svg viewBox="0 0 ${w} ${h}" role="img" aria-label="Gráfico radar de métricas de treino" style="width:100%; max-width:360px; margin:0 auto; display:block;">
+        ${bg}
+        ${spokes}
+        ${polySvg}
+        ${labelsSvg}
+      </svg>
+      <div style="background:rgba(255,255,255,0.045); border:1px solid rgba(148,163,184,0.16); border-radius:14px; padding:13px 16px; display:flex; justify-content:space-between; align-items:center; gap:12px;">
+        <div>
+          <div style="font-size:0.74rem; color:#94a3b8; font-weight:600; margin-bottom:2px;">Maior volume</div>
+          <div style="font-size:1.08rem; color:#f8fafc; font-weight:800; line-height:1.2;">${topTitle}</div>
+        </div>
+        <div style="text-align:right;">
+          <div style="font-size:1.45rem; color:#f8fafc; font-weight:900; line-height:1.1;">${formattedTopVal}</div>
+          <div style="font-size:0.74rem; color:#94a3b8; font-weight:600; margin-top:2px;">${unitLabel}</div>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function ensureRadarCardDom() {
+  let card = document.getElementById("perfRadarCard");
+  if (!card) {
+    const tab = document.getElementById("tab-desempenho");
+    const grid = tab ? tab.querySelector(".charts-grid") : null;
+    if (!grid) return null;
+    card = document.createElement("div");
+    card.id = "perfRadarCard";
+    card.className = "card-box";
+    card.style.background = "linear-gradient(180deg, #161922 0%, #11141b 100%)";
+    card.style.borderColor = "rgba(148,163,184,0.18)";
+    card.innerHTML = `
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:8px;">
+        <h3 style="margin:0; display:flex; align-items:center; gap:7px; font-size:1rem;">
+          <span style="font-size:1.1rem;">⏱️</span> Métricas de treino
+        </h3>
+        <div style="display:flex; gap:5px; flex-wrap:wrap;">
+          <button type="button" id="radarBtnExercicios" class="anat-pill-btn active" style="padding:4px 9px; font-size:0.70rem;" onclick="setRadarMetricMode('exercicios')">Exercícios</button>
+          <button type="button" id="radarBtnSeries" class="anat-pill-btn" style="padding:4px 9px; font-size:0.70rem;" onclick="setRadarMetricMode('series')">Séries</button>
+          <button type="button" id="radarBtnVolume" class="anat-pill-btn" style="padding:4px 9px; font-size:0.70rem;" onclick="setRadarMetricMode('volume')">Volume</button>
+        </div>
+      </div>
+      <div class="svg-chart-box" id="chartMuscleRadar"></div>
+    `;
+    grid.insertBefore(card, grid.firstChild);
+  }
+  const bEx = document.getElementById("radarBtnExercicios");
+  const bSe = document.getElementById("radarBtnSeries");
+  const bVo = document.getElementById("radarBtnVolume");
+  if (bEx) bEx.classList.toggle("active", radarMetricMode === "exercicios");
+  if (bSe) bSe.classList.toggle("active", radarMetricMode === "series");
+  if (bVo) bVo.classList.toggle("active", radarMetricMode === "volume");
+  return card;
+}
+
+
 
 export function renderSvgVerticalBars(containerId, labels, vals1, label1, color1, unit1, vals2, label2, color2, unit2) {
   const el = document.getElementById(containerId);
@@ -186,17 +312,19 @@ export function renderSvgLineChart(containerId, labels, vals1, label1, color1, u
 
 
 export function calcDayMetrics(week, dayKey, groupFilter = "all") {
-  let volume = 0, setsDone = 0, maxWeight = 0, weightSum = 0, weightCount = 0;
+  let volume = 0, setsDone = 0, exercisesDone = 0, maxWeight = 0, weightSum = 0, weightCount = 0;
   getDayExercises(dayKey).forEach(ex => {
     if (ex.id.endsWith("_mob")) return;
     const grp = getCanonicalMuscleGroup(ex);
     if (groupFilter !== "all" && grp !== groupFilter) return;
 
+    let exHadDoneSet = false;
     const allOpts = getOptionsForEx(ex);
     allOpts.forEach(opt => {
       for (let s = 1; s <= ex.sets; s++) {
         const entry = appState.logs[getLogKey(week, dayKey, ex.id, opt.id, s)];
         if (entry && entry.done === true) {
+          exHadDoneSet = true;
           const wVal = parseNum(entry.weight);
           const rVal = parseRepsNumber(entry.reps);
           volume += wVal * rVal;
@@ -209,9 +337,10 @@ export function calcDayMetrics(week, dayKey, groupFilter = "all") {
         }
       }
     });
+    if (exHadDoneSet) exercisesDone++;
   });
   const avgWeight = weightCount > 0 ? Math.round((weightSum / weightCount) * 10) / 10 : 0;
-  return { volume: Math.round(volume), setsDone, maxWeight, avgWeight, weightSum, weightCount };
+  return { volume: Math.round(volume), setsDone, exercisesDone, maxWeight, avgWeight, weightSum, weightCount };
 }
 
 
@@ -279,7 +408,14 @@ export function renderPerformanceTab(resetVarSelect = false) {
   const muscleGroupsList = ["Peitoral", "Costas", "Ombros", "Bíceps", "Tríceps", "Quadríceps", "Posteriores / Glúteos", "Panturrilhas", "Core"];
   const groupVolumeTotals = {};
   const groupMaxWeights = {};
-  muscleGroupsList.forEach(g => { groupVolumeTotals[g] = 0; groupMaxWeights[g] = 0; });
+  const groupSetsTotals = {};
+  const groupExercisesTotals = {};
+  muscleGroupsList.forEach(g => {
+    groupVolumeTotals[g] = 0;
+    groupMaxWeights[g] = 0;
+    groupSetsTotals[g] = 0;
+    groupExercisesTotals[g] = 0;
+  });
 
   let totalFinished = 0, totalVol = 0, totalSets = 0, totalDur = 0, durCount = 0;
   let periodMaxWeight = 0, periodWeightSum = 0, periodWeightCount = 0;
@@ -321,6 +457,8 @@ export function renderPerformanceTab(resetVarSelect = false) {
       muscleGroupsList.forEach(g => {
         const gm = calcDayMetrics(w, d, g);
         groupVolumeTotals[g] += gm.volume;
+        groupSetsTotals[g] += gm.setsDone;
+        groupExercisesTotals[g] += gm.exercisesDone;
         if (gm.maxWeight > groupMaxWeights[g]) groupMaxWeights[g] = gm.maxWeight;
       });
 
@@ -427,6 +565,38 @@ export function renderPerformanceTab(resetVarSelect = false) {
   if (hMetricCol) hMetricCol.textContent = isPeso ? "Peso (Máx/Méd)" : "Volume";
 
   document.getElementById("sessionHistoryBody").innerHTML = rowsHtml || `<tr><td colspan="6" style="text-align:center;color:var(--muted);padding:12px;">Nenhum treino concluído encontrado para este filtro.</td></tr>`;
+
+  // 0) Gráfico Radar — Métricas de treino (estilo MovFit)
+  ensureRadarCardDom();
+  const radarAxesConfig = [
+    { label: "PANTURRILHA", group: "Panturrilhas", display: "Panturrilha" },
+    { label: "PEITORAL", group: "Peitoral", display: "Peitoral" },
+    { label: "DELTÓIDE", group: "Ombros", display: "Deltóide" },
+    { label: "DORSAL", group: "Costas", display: "Dorsal" },
+    { label: "TRÍCEPS", group: "Tríceps", display: "Tríceps" },
+    { label: "QUADRÍCEPS", group: "Quadríceps", display: "Quadríceps" },
+    { label: "BÍCEPS", group: "Bíceps", display: "Bíceps" },
+    { label: "GLÚTEO / POST.", group: "Posteriores / Glúteos", display: "Glúteo / Post." }
+  ];
+  const radarSourceMap = radarMetricMode === "series"
+    ? groupSetsTotals
+    : (radarMetricMode === "volume" ? groupVolumeTotals : groupExercisesTotals);
+  const radarUnitLabel = radarMetricMode === "series"
+    ? "Séries"
+    : (radarMetricMode === "volume" ? "kg de volume" : "Exercícios");
+  const radarValues = radarAxesConfig.map(a => radarSourceMap[a.group] || 0);
+  let topRadarIdx = 0;
+  for (let i = 1; i < radarValues.length; i++) {
+    if (radarValues[i] > radarValues[topRadarIdx]) topRadarIdx = i;
+  }
+  renderSvgRadarChart(
+    "chartMuscleRadar",
+    radarAxesConfig.map(a => a.label),
+    radarValues,
+    radarAxesConfig[topRadarIdx].display,
+    radarValues[topRadarIdx],
+    radarUnitLabel
+  );
 
   // 1) Gráfico de Grupos Musculares (Todos vs Individual)
   if (selectedGroup === "all") {
@@ -644,4 +814,3 @@ export function confirmDeleteSelectedHistoryDates() {
   renderPerformanceTab();
   showToast(`🗑️ ${selected.length} data(s) de histórico apagada(s)!`);
 }
-
