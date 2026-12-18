@@ -47,33 +47,36 @@ export function renderSvgHorizontalBars(containerId, labels, values, colors, uni
   el.innerHTML = `<svg viewBox="0 0 ${chartW} ${h}" role="img" aria-label="Gráfico de barras">${rows}</svg>`;
 }
 
-let radarMetricMode = "exercicios"; // "exercicios" | "series" | "volume"
+let radarMetricMode = "series"; // "series" | "peso" | "exercicios"
+let selectedRadarAxisIdx = null;
 if (typeof window !== "undefined") {
   window.setRadarMetricMode = (mode) => {
-    radarMetricMode = mode || "exercicios";
+    radarMetricMode = mode || "series";
+    renderPerformanceTab();
+  };
+  window.selectRadarAxis = (idx) => {
+    selectedRadarAxisIdx = Number(idx);
     renderPerformanceTab();
   };
 }
 
-export function renderSvgRadarChart(containerId, axes, values, topGroupName, topValue, unitLabel) {
+export function renderSvgRadarChart(containerId, axesConfig, values, setsList, maxWeightsList, activeIdx, isUserSelected) {
   const el = document.getElementById(containerId);
   if (!el) return;
 
   const w = 360, h = 312;
   const cx = 180, cy = 156;
-  const R = 88;
-  const n = axes.length;
+  const R = 86;
+  const n = axesConfig.length;
   const maxVal = Math.max(...values, 1);
   const hasAnyData = values.some(v => v > 0);
 
-  // Concentric dark disc + 4 rings
-  let bg = `<circle cx="${cx}" cy="${cy}" r="${R}" fill="#2b2f38" stroke="rgba(255,255,255,0.08)" stroke-width="1"/>`;
+  let bg = `<circle cx="${cx}" cy="${cy}" r="${R}" fill="#232834" stroke="rgba(255,255,255,0.09)" stroke-width="1"/>`;
   for (let ring = 1; ring <= 3; ring++) {
     const rr = (R * ring) / 4;
     bg += `<circle cx="${cx}" cy="${cy}" r="${rr.toFixed(1)}" fill="none" stroke="rgba(255,255,255,0.07)" stroke-width="1"/>`;
   }
 
-  // Radial spokes + perimeter labels
   let spokes = "";
   let labelsSvg = "";
   const pts = [];
@@ -85,35 +88,44 @@ export function renderSvgRadarChart(containerId, axes, values, topGroupName, top
     const sinA = Math.sin(angle);
     const xEnd = cx + R * cosA;
     const yEnd = cy + R * sinA;
-    spokes += `<line x1="${cx}" y1="${cy}" x2="${xEnd.toFixed(1)}" y2="${yEnd.toFixed(1)}" stroke="rgba(255,255,255,0.07)" stroke-width="1"/>`;
+    const isSel = i === activeIdx;
 
-    // Label placement around circle
-    const lblR = R + 22;
+    spokes += `<line x1="${cx}" y1="${cy}" x2="${xEnd.toFixed(1)}" y2="${yEnd.toFixed(1)}" stroke="${isSel ? 'rgba(0,208,132,0.55)' : 'rgba(255,255,255,0.07)'}" stroke-width="${isSel ? 1.8 : 1}"/>`;
+
+    const lblR = R + 23;
     const lx = cx + lblR * cosA;
     const ly = cy + lblR * sinA + (Math.abs(sinA) < 0.2 ? 3.5 : (sinA > 0 ? 7 : -2));
     let anchor = "middle";
     if (cosA > 0.25) anchor = "start";
     else if (cosA < -0.25) anchor = "end";
     const lxAdj = anchor === "start" ? lx - 4 : (anchor === "end" ? lx + 4 : lx);
-    labelsSvg += `<text x="${lxAdj.toFixed(1)}" y="${ly.toFixed(1)}" text-anchor="${anchor}" fill="#e2e8f0" font-size="9.5" font-weight="700" letter-spacing="0.4">${axes[i]}</text>`;
 
-    // Data point radius (6% base floor so polygon shape stays crisp like MovFit)
+    labelsSvg += `
+      <g onclick="selectRadarAxis(${i})" style="cursor:pointer;">
+        <text x="${lxAdj.toFixed(1)}" y="${ly.toFixed(1)}" text-anchor="${anchor}" fill="${isSel ? '#00d084' : '#cbd5e1'}" font-size="${isSel ? '10.2' : '9.3'}" font-weight="${isSel ? '900' : '700'}" letter-spacing="0.35">${axesConfig[i].label}</text>
+      </g>`;
+
     const rawVal = Number(values[i]) || 0;
-    const ratio = hasAnyData ? (rawVal > 0 ? 0.14 + 0.78 * (rawVal / maxVal) : 0.06) : 0.06;
+    const ratio = hasAnyData ? (rawVal > 0 ? 0.16 + 0.76 * (rawVal / maxVal) : 0.06) : 0.06;
     const px = cx + R * ratio * cosA;
     const py = cy + R * ratio * sinA;
     pts.push(`${px.toFixed(1)},${py.toFixed(1)}`);
-    if (rawVal > 0) {
-      dots.push(`<circle cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="3.4" fill="#f43f5e" stroke="#fff1f2" stroke-width="1"/>`);
-    }
+
+    dots.push(`
+      <g onclick="selectRadarAxis(${i})" style="cursor:pointer;">
+        <circle cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="12" fill="transparent"/>
+        ${isSel ? `<circle cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="7.5" fill="rgba(0,208,132,0.22)" stroke="#00d084" stroke-width="1.4"/>` : ""}
+        <circle cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="${isSel ? 4.6 : (rawVal > 0 ? 3.5 : 2.2)}" fill="${isSel ? '#00d084' : '#f43f5e'}" stroke="#fff" stroke-width="1.1"/>
+      </g>`);
   }
 
   const polySvg = hasAnyData
-    ? `<polygon points="${pts.join(" ")}" fill="rgba(244,63,94,0.22)" stroke="#f43f5e" stroke-width="2.6" stroke-linejoin="round"/>${dots.join("")}`
-    : `<circle cx="${cx}" cy="${cy}" r="5" fill="rgba(244,63,94,0.35)" stroke="#f43f5e" stroke-width="1.8"/>`;
+    ? `<polygon points="${pts.join(" ")}" fill="rgba(244,63,94,0.22)" stroke="#f43f5e" stroke-width="2.5" stroke-linejoin="round"/>${dots.join("")}`
+    : `<circle cx="${cx}" cy="${cy}" r="5" fill="rgba(244,63,94,0.35)" stroke="#f43f5e" stroke-width="1.8"/>${dots.join("")}`;
 
-  const formattedTopVal = topValue > 0 ? topValue.toLocaleString("pt-BR") : "0";
-  const topTitle = topValue > 0 ? topGroupName : "Sem registros no período";
+  const selName = axesConfig[activeIdx] ? axesConfig[activeIdx].display : "Sem registros";
+  const selSets = Number(setsList[activeIdx]) || 0;
+  const selMaxW = Number(maxWeightsList[activeIdx]) || 0;
 
   el.innerHTML = `
     <div style="display:flex; flex-direction:column; gap:10px;">
@@ -123,14 +135,21 @@ export function renderSvgRadarChart(containerId, axes, values, topGroupName, top
         ${polySvg}
         ${labelsSvg}
       </svg>
-      <div style="background:rgba(255,255,255,0.045); border:1px solid rgba(148,163,184,0.16); border-radius:14px; padding:13px 16px; display:flex; justify-content:space-between; align-items:center; gap:12px;">
+      <div style="background:rgba(255,255,255,0.045); border:1px solid rgba(0,208,132,0.28); border-radius:14px; padding:12px 14px; display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;">
         <div>
-          <div style="font-size:0.74rem; color:#94a3b8; font-weight:600; margin-bottom:2px;">Maior volume</div>
-          <div style="font-size:1.08rem; color:#f8fafc; font-weight:800; line-height:1.2;">${topTitle}</div>
+          <div style="font-size:0.70rem; color:#8b9bb0; font-weight:700; margin-bottom:2px;">${isUserSelected ? "Grupo selecionado" : "Destaque do período"} • toque no radar</div>
+          <div style="font-size:1.06rem; color:#f8fafc; font-weight:900; line-height:1.2;">${selName}</div>
         </div>
-        <div style="text-align:right;">
-          <div style="font-size:1.45rem; color:#f8fafc; font-weight:900; line-height:1.1;">${formattedTopVal}</div>
-          <div style="font-size:0.74rem; color:#94a3b8; font-weight:600; margin-top:2px;">${unitLabel}</div>
+        <div style="display:flex; gap:14px; align-items:center;">
+          <div style="text-align:right;">
+            <div style="font-size:1.28rem; color:#00d084; font-weight:900; line-height:1.1;">${selSets}</div>
+            <div style="font-size:0.68rem; color:#94a3b8; font-weight:700;">Séries</div>
+          </div>
+          <div style="width:1px; height:28px; background:rgba(148,163,184,0.22);"></div>
+          <div style="text-align:right;">
+            <div style="font-size:1.28rem; color:#f8fafc; font-weight:900; line-height:1.1;">${selMaxW > 0 ? selMaxW + " kg" : "0 kg"}</div>
+            <div style="font-size:0.68rem; color:#94a3b8; font-weight:700;">Maior peso</div>
+          </div>
         </div>
       </div>
     </div>
@@ -146,33 +165,101 @@ function ensureRadarCardDom() {
     card = document.createElement("div");
     card.id = "perfRadarCard";
     card.className = "card-box";
-    card.style.background = "linear-gradient(180deg, #161922 0%, #11141b 100%)";
-    card.style.borderColor = "rgba(148,163,184,0.18)";
     card.innerHTML = `
       <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:8px;">
         <h3 style="margin:0; display:flex; align-items:center; gap:7px; font-size:1rem;">
           <span style="font-size:1.1rem;">⏱️</span> Métricas de treino
         </h3>
         <div style="display:flex; gap:5px; flex-wrap:wrap;">
-          <button type="button" id="radarBtnExercicios" class="anat-pill-btn active" style="padding:4px 9px; font-size:0.70rem;" onclick="setRadarMetricMode('exercicios')">Exercícios</button>
-          <button type="button" id="radarBtnSeries" class="anat-pill-btn" style="padding:4px 9px; font-size:0.70rem;" onclick="setRadarMetricMode('series')">Séries</button>
-          <button type="button" id="radarBtnVolume" class="anat-pill-btn" style="padding:4px 9px; font-size:0.70rem;" onclick="setRadarMetricMode('volume')">Volume</button>
+          <button type="button" id="radarBtnSeries" class="anat-pill-btn active" style="padding:4px 9px; font-size:0.70rem;" onclick="setRadarMetricMode('series')">Séries</button>
+          <button type="button" id="radarBtnPeso" class="anat-pill-btn" style="padding:4px 9px; font-size:0.70rem;" onclick="setRadarMetricMode('peso')">Maior Peso</button>
+          <button type="button" id="radarBtnExercicios" class="anat-pill-btn" style="padding:4px 9px; font-size:0.70rem;" onclick="setRadarMetricMode('exercicios')">Exercícios</button>
         </div>
       </div>
       <div class="svg-chart-box" id="chartMuscleRadar"></div>
     `;
     grid.insertBefore(card, grid.firstChild);
   }
-  const bEx = document.getElementById("radarBtnExercicios");
   const bSe = document.getElementById("radarBtnSeries");
-  const bVo = document.getElementById("radarBtnVolume");
-  if (bEx) bEx.classList.toggle("active", radarMetricMode === "exercicios");
+  const bPe = document.getElementById("radarBtnPeso");
+  const bEx = document.getElementById("radarBtnExercicios");
   if (bSe) bSe.classList.toggle("active", radarMetricMode === "series");
-  if (bVo) bVo.classList.toggle("active", radarMetricMode === "volume");
+  if (bPe) bPe.classList.toggle("active", radarMetricMode === "peso");
+  if (bEx) bEx.classList.toggle("active", radarMetricMode === "exercicios");
   return card;
 }
 
+export function renderSvgMultiLineChart(containerId, labels, seriesList, unit = "kg") {
+  const el = document.getElementById(containerId);
+  if (!el) return;
+  const w = 360, h = 205;
+  const padL = 28, padR = 22, padT = 22, padB = 30;
+  const plotW = w - padL - padR;
+  const plotH = h - padT - padB;
+  const n = Math.max(labels.length, 1);
 
+  const allVals = [];
+  seriesList.forEach(s => s.values.forEach(v => { if (Number(v) > 0) allVals.push(Number(v)); }));
+  const maxVal = Math.max(...allVals, 1);
+
+  let grid = "";
+  for (let g = 0; g <= 3; g++) {
+    const gy = padT + (plotH * g) / 3;
+    const gVal = Math.round(maxVal * (1 - g / 3));
+    grid += `<line x1="${padL}" y1="${gy.toFixed(1)}" x2="${w - padR}" y2="${gy.toFixed(1)}" stroke="rgba(51,65,85,0.45)" stroke-dasharray="3,3"/>`;
+    grid += `<text x="${padL - 5}" y="${(gy + 3).toFixed(1)}" text-anchor="end" fill="#64748b" font-size="8.5" font-weight="700">${gVal}</text>`;
+  }
+
+  let xLabels = "";
+  labels.forEach((lbl, i) => {
+    const x = n === 1 ? padL + plotW / 2 : padL + (plotW * i) / (n - 1);
+    xLabels += `<text x="${x.toFixed(1)}" y="${h - 9}" text-anchor="middle" fill="#94a3b8" font-size="10" font-weight="700">${lbl}</text>`;
+  });
+
+  let paths = "";
+  let dots = "";
+  seriesList.forEach((s, sIdx) => {
+    const pts = [];
+    s.values.forEach((v, i) => {
+      const val = Number(v) || 0;
+      if (val <= 0) return;
+      const x = n === 1 ? padL + plotW / 2 : padL + (plotW * i) / (n - 1);
+      const y = padT + plotH - (val / maxVal) * plotH;
+      pts.push({ x, y, val });
+    });
+    if (pts.length >= 2) {
+      paths += `<polyline fill="none" stroke="${s.color}" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" points="${pts.map(p => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" ")}"/>`;
+    }
+    pts.forEach(p => {
+      const dy = (sIdx % 2 === 0) ? -7 : 13;
+      dots += `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="4.2" fill="${s.color}" stroke="#0a0e13" stroke-width="1.5"/>`;
+      dots += `<text x="${p.x.toFixed(1)}" y="${(p.y + dy).toFixed(1)}" text-anchor="middle" fill="${s.color}" font-size="9" font-weight="800">${p.val}${unit ? '' : ''}</text>`;
+    });
+  });
+
+  const emptyNote = allVals.length === 0
+    ? `<text x="${w / 2}" y="${padT + plotH / 2}" text-anchor="middle" fill="#64748b" font-size="11" font-weight="700">Sem cargas registradas nessas semanas</text>`
+    : "";
+
+  const legendHtml = `
+    <div style="display:flex; flex-direction:column; gap:6px; margin-top:10px; padding-top:8px; border-top:1px solid rgba(51,65,85,0.55);">
+      ${seriesList.map(s => {
+        const best = Math.max(...s.values.map(v => Number(v) || 0), 0);
+        return `
+          <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; font-size:0.74rem; background:rgba(255,255,255,0.03); border:1px solid rgba(51,65,85,0.5); border-radius:8px; padding:6px 9px;">
+            <div style="display:flex; align-items:center; gap:7px; min-width:0;">
+              <span style="width:10px; height:10px; border-radius:50%; background:${s.color}; flex-shrink:0; box-shadow:0 0 8px ${s.color};"></span>
+              <span style="color:#e2e8f0; font-weight:700; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${s.label}</span>
+            </div>
+            <span style="color:${best > 0 ? s.color : '#64748b'}; font-weight:900; white-space:nowrap; font-variant-numeric:tabular-nums;">${best > 0 ? best + " " + unit : "Sem reg."}</span>
+          </div>
+        `;
+      }).join("")}
+    </div>
+  `;
+
+  el.innerHTML = `<svg viewBox="0 0 ${w} ${h}" role="img" aria-label="Evolução de carga por aparelho">${grid}${xLabels}${paths}${dots}${emptyNote}</svg>${legendHtml}`;
+}
 
 export function renderSvgVerticalBars(containerId, labels, vals1, label1, color1, unit1, vals2, label2, color2, unit2) {
   const el = document.getElementById(containerId);
@@ -566,7 +653,7 @@ export function renderPerformanceTab(resetVarSelect = false) {
 
   document.getElementById("sessionHistoryBody").innerHTML = rowsHtml || `<tr><td colspan="6" style="text-align:center;color:var(--muted);padding:12px;">Nenhum treino concluído encontrado para este filtro.</td></tr>`;
 
-  // 0) Gráfico Radar — Métricas de treino (estilo MovFit)
+  // 0) Gráfico Radar — Métricas de treino (clicável por grupo: Séries + Maior Peso)
   ensureRadarCardDom();
   const radarAxesConfig = [
     { label: "PANTURRILHA", group: "Panturrilhas", display: "Panturrilha" },
@@ -578,24 +665,27 @@ export function renderPerformanceTab(resetVarSelect = false) {
     { label: "BÍCEPS", group: "Bíceps", display: "Bíceps" },
     { label: "GLÚTEO / POST.", group: "Posteriores / Glúteos", display: "Glúteo / Post." }
   ];
-  const radarSourceMap = radarMetricMode === "series"
-    ? groupSetsTotals
-    : (radarMetricMode === "volume" ? groupVolumeTotals : groupExercisesTotals);
-  const radarUnitLabel = radarMetricMode === "series"
-    ? "Séries"
-    : (radarMetricMode === "volume" ? "kg de volume" : "Exercícios");
+  const radarSourceMap = radarMetricMode === "peso"
+    ? groupMaxWeights
+    : (radarMetricMode === "exercicios" ? groupExercisesTotals : groupSetsTotals);
   const radarValues = radarAxesConfig.map(a => radarSourceMap[a.group] || 0);
+  const radarSetsList = radarAxesConfig.map(a => groupSetsTotals[a.group] || 0);
+  const radarMaxWeightsList = radarAxesConfig.map(a => groupMaxWeights[a.group] || 0);
+
   let topRadarIdx = 0;
   for (let i = 1; i < radarValues.length; i++) {
     if (radarValues[i] > radarValues[topRadarIdx]) topRadarIdx = i;
   }
+  const hasUserPick = selectedRadarAxisIdx !== null && selectedRadarAxisIdx >= 0 && selectedRadarAxisIdx < radarAxesConfig.length;
+  const activeRadarIdx = hasUserPick ? selectedRadarAxisIdx : topRadarIdx;
   renderSvgRadarChart(
     "chartMuscleRadar",
-    radarAxesConfig.map(a => a.label),
+    radarAxesConfig,
     radarValues,
-    radarAxesConfig[topRadarIdx].display,
-    radarValues[topRadarIdx],
-    radarUnitLabel
+    radarSetsList,
+    radarMaxWeightsList,
+    activeRadarIdx,
+    hasUserPick
   );
 
   // 1) Gráfico de Grupos Musculares (Todos vs Individual)
@@ -632,54 +722,52 @@ export function renderPerformanceTab(resetVarSelect = false) {
     "min"
   );
 
-  // 3) Gráfico Evolução por Exercício + Variação
+  // 3) Gráfico Evolução por Exercício — todos os aparelhos em cores diferentes + legenda abaixo
   const selVal = sel && sel.value ? sel.value : "seg__seg_sup";
   const [dKeySel, exIdSel] = selVal.split("__");
   const exObj = getDayExercises(dKeySel).find(e => e.id === exIdSel);
   const varSel = document.getElementById("perfVarSelect");
-  const maxWeights = windowWeeks.map(() => 0);
-  let chartVarLabel = "Carga Máxima (kg)";
+  const varPalette = ["#00d084", "#3b82f6", "#f59e0b", "#f43f5e", "#a855f7", "#06b6d4", "#ec4899"];
+  const multiSeries = [];
 
   if (exObj) {
     const allOpts = getOptionsForEx(exObj);
     if (varSel) {
-      const prevVar = resetVarSelect ? "" : varSel.value;
-      varSel.innerHTML = allOpts.map(o => `<option value="${o.id}">${o.label}</option>`).join("")
-        + `<option value="all">Todas as variações</option>`;
+      const prevVar = resetVarSelect ? "all" : varSel.value;
+      varSel.innerHTML = `<option value="all">🌐 Todos os aparelhos (comparar cores)</option>`
+        + allOpts.map(o => `<option value="${o.id}">${o.label}</option>`).join("");
 
       if (prevVar && [...varSel.options].some(o => o.value === prevVar)) {
         varSel.value = prevVar;
       } else {
-        const optWithData = allOpts.find(o => windowWeeks.some(w => {
-          for (let s = 1; s <= exObj.sets; s++) {
-            const e = appState.logs[getLogKey(w, dKeySel, exObj.id, o.id, s)];
-            if (e && e.done && parseNum(e.weight) > 0) return true;
-          }
-          return false;
-        }));
-        varSel.value = optWithData ? optWithData.id : allOpts[0].id;
+        varSel.value = "all";
       }
     }
 
     const chosenVarId = varSel ? varSel.value : "all";
     const targetOpts = chosenVarId === "all" ? allOpts : allOpts.filter(o => o.id === chosenVarId);
-    if (chosenVarId !== "all" && targetOpts[0]) {
-      chartVarLabel = `${targetOpts[0].label.slice(0, 32)} (kg)`;
-    }
 
-    windowWeeks.forEach((w, idx) => {
-      targetOpts.forEach(opt => {
+    targetOpts.forEach((opt, optIdx) => {
+      const colorIdx = allOpts.findIndex(o => o.id === opt.id);
+      const vals = windowWeeks.map(w => {
+        let mx = 0;
         for (let s = 1; s <= exObj.sets; s++) {
           const entry = appState.logs[getLogKey(w, dKeySel, exObj.id, opt.id, s)];
-          if (entry && entry.done === true && parseNum(entry.weight) > maxWeights[idx]) {
-            maxWeights[idx] = parseNum(entry.weight);
+          if (entry && entry.done === true && parseNum(entry.weight) > mx) {
+            mx = parseNum(entry.weight);
           }
         }
+        return mx;
+      });
+      multiSeries.push({
+        label: opt.label,
+        color: varPalette[(colorIdx >= 0 ? colorIdx : optIdx) % varPalette.length],
+        values: vals
       });
     });
   }
 
-  renderSvgLineChart("chartExProgression", windowLabels, maxWeights, chartVarLabel, "#f59e0b", "kg");
+  renderSvgMultiLineChart("chartExProgression", windowLabels, multiSeries, "kg");
 
   // 4) Gráfico Por Dia (SEG, TER, QUI, SEX)
   renderSvgVerticalBars(
