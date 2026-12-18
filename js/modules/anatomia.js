@@ -215,6 +215,14 @@ function findExercisePhotoEntry(db, optId, equipLabel, illustType) {
   return bestScore >= 2 ? best : null;
 }
 
+
+export async function getExercisePhotoUrls(optId, equipLabel, illustType) {
+  const db = await loadExercisePhotoDb();
+  const entry = findExercisePhotoEntry(db, optId, equipLabel, illustType);
+  if (!entry || !entry.images || !entry.images.length) return [];
+  return entry.images.slice(0, 2).map(p => PHOTO_IMG_BASE + p);
+}
+
 function stopPhotoToggleLoop() {
   if (photoToggleTimer !== null) {
     clearInterval(photoToggleTimer);
