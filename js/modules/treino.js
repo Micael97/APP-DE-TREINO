@@ -321,10 +321,13 @@ function syncPosterMotionTimer() {
 }
 
 if (typeof window !== "undefined") {
-  window.togglePosterCarouselMotion = () => {
+  window.togglePosterCarouselMotion = (ev) => {
+    if (ev && ev.stopPropagation) ev.stopPropagation();
     posterMotionOn = !posterMotionOn;
-    const btn = document.getElementById("posterMotionToggleBtn");
-    if (btn) btn.textContent = posterMotionOn ? "⏸ Pausar" : "▶ Movimento";
+    document.querySelectorAll(".gwp-hero-motion-btn").forEach(btn => {
+      btn.textContent = posterMotionOn ? "⏸" : "▶";
+      btn.title = posterMotionOn ? "Pausar movimento" : "Ativar movimento";
+    });
     syncPosterMotionTimer();
   };
 }
@@ -429,68 +432,7 @@ export function renderAll() {
   if (listEl) {
     listEl.innerHTML = "";
     const allDayEx = getDayExercises(appState.currentDay);
-    const mainExList = allDayEx.filter(e => !e.id.endsWith("_mob"));
-
-    if (mainExList.length) {
-      const stripWrap = document.createElement("div");
-      stripWrap.className = "gwp-poster-section";
-      stripWrap.innerHTML = `
-        <div class="gwp-poster-head">
-          <div class="gwp-poster-head-title">Exercícios do seu treino (${mainExList.length})</div>
-          <button type="button" id="posterMotionToggleBtn" class="gwp-poster-motion-btn" onclick="togglePosterCarouselMotion()">${posterMotionOn ? "⏸ Pausar" : "▶ Movimento"}</button>
-        </div>
-        <div class="gwp-poster-track" id="gwpPosterTrack"></div>
-      `;
-      listEl.appendChild(stripWrap);
-
-      const track = stripWrap.querySelector("#gwpPosterTrack");
-      mainExList.forEach((ex, idx) => {
-        const { activeOpt, effectiveSets } = getEffectiveExerciseConfig(ex, appState.currentWeek, appState.currentDay, readiness);
-        let doneSets = 0;
-        for (let s = 1; s <= effectiveSets; s++) {
-          const entry = appState.logs[getLogKey(appState.currentWeek, appState.currentDay, ex.id, activeOpt.id, s)];
-          if (entry && entry.done) doneSets++;
-        }
-        const isDone = effectiveSets > 0 && doneSets === effectiveSets;
-        const shortName = activeOpt.label.split("(")[0].trim();
-        const shortMuscle = String(ex.muscleGroup || ex.cat || "").split(",")[0].split("&")[0].trim().slice(0, 18).toUpperCase();
-
-        const poster = document.createElement("button");
-        poster.type = "button";
-        poster.className = "gwp-poster-card" + (isDone ? " is-done" : "");
-        poster.onclick = () => {
-          if (typeof window.openMuscleModalForEx === "function") {
-            window.openMuscleModalForEx(ex.id, "howto", activeOpt.id);
-          }
-        };
-        const imgId = `gwpPosterImg_${ex.id}`;
-        poster.innerHTML = `
-          <img id="${imgId}" class="gwp-poster-img" alt="${shortName}" loading="lazy" />
-          <div class="gwp-poster-grad"></div>
-          <div class="gwp-poster-top">
-            <span class="gwp-poster-idx">EXERCÍCIO ${idx + 1}</span>
-            <span class="gwp-poster-badge">${shortMuscle}</span>
-          </div>
-          <div class="gwp-poster-play">${isDone ? "✓" : "▶"}</div>
-          <div class="gwp-poster-name">${shortName}</div>
-        `;
-        track.appendChild(poster);
-
-        fetchPosterPhotoUrls(activeOpt.id, activeOpt.label).then(urls => {
-          const imgEl = document.getElementById(imgId);
-          if (!imgEl || !urls || !urls.length) return;
-          imgEl.src = urls[0];
-          imgEl.dataset.url0 = urls[0];
-          if (urls[1]) {
-            imgEl.dataset.url1 = urls[1];
-            const pre = new Image();
-            pre.src = urls[1];
-          }
-          imgEl.classList.add("loaded");
-        }).catch(() => {});
-      });
-      syncPosterMotionTimer();
-    }
+    let exVisualIndex = 0;
 
     allDayEx.forEach(ex => {
       const opts = getOptionsForEx(ex);
@@ -596,22 +538,33 @@ export function renderAll() {
       const prevHistHtml = prevHistStr ? `<div class="ex-prev-history">${prevHistStr}</div>` : "";
       const card = document.createElement("div");
       card.className = "ex-card gwp-card" + (isExComplete ? " gwp-card-done" : "");
+      exVisualIndex++;
+      const heroImgId = `gwpHeroImg_${ex.id}`;
       card.innerHTML = `
         <div class="gwp-card-progress"><div class="gwp-card-progress-fill" style="width:${pctDone}%;"></div></div>
-        <div class="ex-header gwp-header">
-          <div class="gwp-header-main">
-            <div class="gwp-badges-row">
-              <span class="ex-tag">${ex.cat}</span>
-              <button type="button" class="ex-muscle-badge" onclick="openMuscleModalForEx('${ex.id}', 'anatomy')" title="Ver anatomia e animação">💪 ${ex.muscleGroup}</button>
-              ${adaptTags.length ? `<span class="adapted-badge">${adaptTags.join(' • ')}</span>` : ''}
+        <div class="gwp-hero-box ${isExComplete ? 'is-done' : ''}" onclick="openMuscleModalForEx('${ex.id}', 'howto', '${activeOpt.id}')" role="button" tabindex="0" title="Toque para ver foto grande, 3D e passo a passo">
+          <img id="${heroImgId}" class="gwp-poster-img gwp-hero-img" alt="${activeOpt.label}" loading="lazy" />
+          <div class="gwp-hero-grad"></div>
+          <div class="gwp-hero-top">
+            <div class="gwp-hero-top-left">
+              <span class="gwp-poster-idx">EXERCÍCIO ${exVisualIndex}</span>
+              <div class="gwp-badges-row" style="margin-bottom:0;">
+                <span class="ex-tag">${ex.cat}</span>
+                <button type="button" class="ex-muscle-badge" onclick="event.stopPropagation(); openMuscleModalForEx('${ex.id}', 'anatomy')" title="Ver anatomia e animação">💪 ${ex.muscleGroup}</button>
+                ${adaptTags.length ? `<span class="adapted-badge">${adaptTags.join(' • ')}</span>` : ''}
+              </div>
             </div>
-            <div class="ex-title">${activeOpt.label}</div>
+            <div class="gwp-hero-top-right">
+              <span class="gwp-count-pill ${isExComplete ? 'done' : ''}">${isExComplete ? '✓ ' : ''}${doneSetsCount}/${effectiveSets}</span>
+              <button type="button" class="gwp-hero-motion-btn" onclick="togglePosterCarouselMotion(event)" title="${posterMotionOn ? 'Pausar movimento' : 'Ativar movimento'}">${posterMotionOn ? '⏸' : '▶'}</button>
+            </div>
           </div>
-          <div class="gwp-header-right">
-            <span class="gwp-count-pill ${isExComplete ? 'done' : ''}">${isExComplete ? '✓ ' : ''}${doneSetsCount}/${effectiveSets}</span>
-            <button type="button" class="ex-howto-badge gwp-icon-btn" onclick="openMuscleModalForEx('${ex.id}', 'howto', '${activeOpt.id}')" title="Foto real, 3D e como fazer">🖼️</button>
+          <div class="gwp-poster-play">${isExComplete ? '✓' : '▶'}</div>
+          <div class="gwp-hero-bottom">
+            <div class="gwp-hero-title">${activeOpt.label}</div>
           </div>
         </div>
+        <div class="gwp-card-body">
         <div class="ex-meta gwp-meta-bar">
           <div class="gwp-meta-chips">
             <span class="gwp-meta-chip">🎯 ${ex.reps}</span>
@@ -633,9 +586,24 @@ export function renderAll() {
             </div>
           </details>
         ` : ''}
+        </div>
       `;
       listEl.appendChild(card);
+
+      fetchPosterPhotoUrls(activeOpt.id, activeOpt.label).then(urls => {
+        const imgEl = document.getElementById(heroImgId);
+        if (!imgEl || !urls || !urls.length) return;
+        imgEl.src = urls[0];
+        imgEl.dataset.url0 = urls[0];
+        if (urls[1]) {
+          imgEl.dataset.url1 = urls[1];
+          const pre = new Image();
+          pre.src = urls[1];
+        }
+        imgEl.classList.add("loaded");
+      }).catch(() => {});
     });
+    syncPosterMotionTimer();
   }
 
   const fDay = appState.fatigueContextDay || ((appState.currentDay === "sex") ? "sex" : "seg");
