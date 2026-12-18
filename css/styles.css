@@ -2577,3 +2577,45 @@ select:focus, input:focus, textarea:focus {
   color: #04130c;
   font-weight: 900;
 }
+
+/* === CARDS DE MOBILIDADE COM IMAGEM EMBUTIDA === */
+.gwp-mob-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.gwp-mob-card {
+  padding: 0 !important;
+  overflow: hidden;
+  border-radius: 14px !important;
+  background: #0d131a !important;
+  border: 1px solid var(--border) !important;
+}
+.gwp-mob-card.mob-done {
+  border-color: rgba(0, 208, 132, 0.55) !important;
+}
+.gwp-mob-hero {
+  height: 155px;
+}
+@media (min-width: 768px) {
+  .gwp-mob-hero {
+    height: 175px;
+  }
+}
+.gwp-mob-hero-title {
+  font-size: 0.90rem;
+  font-weight: 800;
+  color: #ffffff;
+  line-height: 1.22;
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.92);
+}
+.gwp-mob-body {
+  padding: 9px 10px 10px;
+}
+.gwp-mob-subrow {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 7px;
+}
