@@ -1,6 +1,7 @@
 // Aba principal de treino: renderização da lista de exercícios, cronômetro da sessão e registro de séries
 import { WORKOUT_DB } from "../data/treinos.js";
-import { getVariationObs } from "../data/equipamentos.js";
+import { getVariationObs, getEquipIllustType } from "../data/equipamentos.js";
+import { getExercisePhotoUrls } from "./anatomia.js";
 import {
   appState,
   saveState,
@@ -214,6 +215,37 @@ export function selectEquipment(exId, optId) {
 }
 
 
+
+let posterMotionTimer = null;
+let posterMotionOn = true;
+let posterFrameIdx = 0;
+
+function syncPosterMotionTimer() {
+  if (posterMotionTimer !== null) {
+    clearInterval(posterMotionTimer);
+    posterMotionTimer = null;
+  }
+  if (!posterMotionOn) return;
+  posterMotionTimer = setInterval(() => {
+    const imgs = document.querySelectorAll(".gwp-poster-img[data-url1]");
+    if (!imgs.length) return;
+    posterFrameIdx = posterFrameIdx === 0 ? 1 : 0;
+    imgs.forEach(img => {
+      const next = posterFrameIdx === 1 ? img.dataset.url1 : img.dataset.url0;
+      if (next && img.getAttribute("src") !== next) img.src = next;
+    });
+  }, 1350);
+}
+
+if (typeof window !== "undefined") {
+  window.togglePosterCarouselMotion = () => {
+    posterMotionOn = !posterMotionOn;
+    const btn = document.getElementById("posterMotionToggleBtn");
+    if (btn) btn.textContent = posterMotionOn ? "⏸ Pausar" : "▶ Movimento";
+    syncPosterMotionTimer();
+  };
+}
+
 export function renderAll() {
   const hWeek = document.getElementById("headerWeekBadge");
   if (hWeek) hWeek.textContent = "S" + appState.currentWeek;
@@ -313,7 +345,72 @@ export function renderAll() {
   const listEl = document.getElementById("workoutList");
   if (listEl) {
     listEl.innerHTML = "";
-    getDayExercises(appState.currentDay).forEach(ex => {
+    const allDayEx = getDayExercises(appState.currentDay);
+    const mainExList = allDayEx.filter(e => !e.id.endsWith("_mob"));
+
+    if (mainExList.length) {
+      const stripWrap = document.createElement("div");
+      stripWrap.className = "gwp-poster-section";
+      stripWrap.innerHTML = `
+        <div class="gwp-poster-head">
+          <div class="gwp-poster-head-title">Exercícios do seu treino (${mainExList.length})</div>
+          <button type="button" id="posterMotionToggleBtn" class="gwp-poster-motion-btn" onclick="togglePosterCarouselMotion()">${posterMotionOn ? "⏸ Pausar" : "▶ Movimento"}</button>
+        </div>
+        <div class="gwp-poster-track" id="gwpPosterTrack"></div>
+      `;
+      listEl.appendChild(stripWrap);
+
+      const track = stripWrap.querySelector("#gwpPosterTrack");
+      mainExList.forEach((ex, idx) => {
+        const { activeOpt, effectiveSets } = getEffectiveExerciseConfig(ex, appState.currentWeek, appState.currentDay, readiness);
+        let doneSets = 0;
+        for (let s = 1; s <= effectiveSets; s++) {
+          const entry = appState.logs[getLogKey(appState.currentWeek, appState.currentDay, ex.id, activeOpt.id, s)];
+          if (entry && entry.done) doneSets++;
+        }
+        const isDone = effectiveSets > 0 && doneSets === effectiveSets;
+        const shortName = activeOpt.label.split("(")[0].trim();
+        const shortMuscle = String(ex.muscleGroup || ex.cat || "").split(",")[0].split("&")[0].trim().slice(0, 18).toUpperCase();
+
+        const poster = document.createElement("button");
+        poster.type = "button";
+        poster.className = "gwp-poster-card" + (isDone ? " is-done" : "");
+        poster.onclick = () => {
+          if (typeof window.openMuscleModalForEx === "function") {
+            window.openMuscleModalForEx(ex.id, "howto", activeOpt.id);
+          }
+        };
+        const imgId = `gwpPosterImg_${ex.id}`;
+        poster.innerHTML = `
+          <img id="${imgId}" class="gwp-poster-img" alt="${shortName}" loading="lazy" />
+          <div class="gwp-poster-grad"></div>
+          <div class="gwp-poster-top">
+            <span class="gwp-poster-idx">EXERCÍCIO ${idx + 1}</span>
+            <span class="gwp-poster-badge">${shortMuscle}</span>
+          </div>
+          <div class="gwp-poster-play">${isDone ? "✓" : "▶"}</div>
+          <div class="gwp-poster-name">${shortName}</div>
+        `;
+        track.appendChild(poster);
+
+        const illustType = getEquipIllustType(ex, activeOpt);
+        getExercisePhotoUrls(activeOpt.id, activeOpt.label, illustType).then(urls => {
+          const imgEl = document.getElementById(imgId);
+          if (!imgEl || !urls || !urls.length) return;
+          imgEl.src = urls[0];
+          imgEl.dataset.url0 = urls[0];
+          if (urls[1]) {
+            imgEl.dataset.url1 = urls[1];
+            const pre = new Image();
+            pre.src = urls[1];
+          }
+          imgEl.classList.add("loaded");
+        }).catch(() => {});
+      });
+      syncPosterMotionTimer();
+    }
+
+    allDayEx.forEach(ex => {
       const opts = getOptionsForEx(ex);
       const isMobility = ex.id.endsWith("_mob");
 
