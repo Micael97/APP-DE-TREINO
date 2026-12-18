@@ -241,6 +241,10 @@ function loadPosterPhotoDb() {
 }
 
 const POSTER_OPT_QUERIES = {
+  rolo: "Upper Back-SMR", rot4: "Cat Stretch", disloc: "Shoulder Stretch",
+  mob_torn: "Seated Calf Stretch", mob_9090: "Groin and Back Stretch", mob_band: "Side Lying Hip Raise",
+  qui_psoas: "Kneeling Hip Flexor", qui_cossack: "Side Lunge", qui_escap: "Band Pull Apart",
+  sex_lib_mio: "Quadriceps-SMR", sex_cat_cow: "Cat Stretch", sex_wgs: "World's Greatest Stretch",
   sup_inc_halt: "Incline Dumbbell Press", sup_halt: "Dumbbell Bench Press", sup_bar: "Barbell Bench Press - Medium Grip",
   sup_maq: "Machine Bench Press", sup_hoist: "Leverage Chest Press",
   rem_cav_apoio: "Lying T-Bar Row", rem_banco45: "Dumbbell Incline Row", rem_maq_art: "Leverage Iso Row",
@@ -442,7 +446,8 @@ export function renderAll() {
         const mobSetsCount = 3;
         let completedExercisesCount = 0;
 
-        const mobItemsHtml = opts.map(o => {
+        const mobPhotoTasks = [];
+        const mobItemsHtml = opts.map((o, mIdx) => {
           let doneSetsForThisMob = 0;
           let setBtnsHtml = "";
           for (let s = 1; s <= mobSetsCount; s++) {
@@ -457,17 +462,33 @@ export function renderAll() {
           }
           const isItemComplete = doneSetsForThisMob === mobSetsCount;
           if (isItemComplete) completedExercisesCount++;
+          const mobImgId = `gwpMobImg_${ex.id}_${o.id}`;
+          mobPhotoTasks.push({ imgId: mobImgId, optId: o.id, label: o.label });
 
           return `
-            <div class="mob-item-box ${isItemComplete ? 'mob-done' : ''}">
-              <div class="mob-item-head">
-                <div>
-                  <div class="mob-item-title">${o.label}</div>
-                  <div class="mob-item-status">${isItemComplete ? '✅ Mobilidade Concluída (' + mobSetsCount + '/' + mobSetsCount + ')' : 'Séries: ' + doneSetsForThisMob + '/' + mobSetsCount + ' • Alvo: ' + ex.reps + ' reps'}</div>
+            <div class="mob-item-box gwp-mob-card ${isItemComplete ? 'mob-done' : ''}">
+              <div class="gwp-hero-box gwp-mob-hero ${isItemComplete ? 'is-done' : ''}" onclick="openMuscleModalForEx('${ex.id}', 'howto', '${o.id}')" role="button" tabindex="0" title="Toque para ver passo a passo, 2D e 3D">
+                <img id="${mobImgId}" class="gwp-poster-img gwp-hero-img" alt="${o.label}" loading="lazy" />
+                <div class="gwp-hero-grad"></div>
+                <div class="gwp-hero-top">
+                  <span class="gwp-poster-idx">MOBILIDADE ${mIdx + 1}</span>
+                  <div class="gwp-hero-top-right">
+                    <span class="gwp-count-pill ${isItemComplete ? 'done' : ''}">${isItemComplete ? '✓ ' : ''}${doneSetsForThisMob}/${mobSetsCount}</span>
+                    <button type="button" class="gwp-hero-motion-btn" onclick="togglePosterCarouselMotion(event)" title="${posterMotionOn ? 'Pausar movimento' : 'Ativar movimento'}">${posterMotionOn ? '⏸' : '▶'}</button>
+                  </div>
                 </div>
-                <div style="display:flex; gap:5px; align-items:center;"><button type="button" class="ex-howto-badge" style="margin-left:0; padding:6px 8px;" onclick="openMuscleModalForEx('${ex.id}', 'howto', '${o.id}')" title="Ver imagem e como fazer">🖼️</button><a class="yt-btn" href="https://www.youtube.com/results?search_query=${encodeURIComponent(o.yt)}" target="_blank" rel="noopener">▶ Vídeo</a></div>
+                <div class="gwp-poster-play">${isItemComplete ? '✓' : '▶'}</div>
+                <div class="gwp-hero-bottom">
+                  <div class="gwp-mob-hero-title">${o.label}</div>
+                </div>
               </div>
-              <div class="mob-sets-row">${setBtnsHtml}</div>
+              <div class="gwp-mob-body">
+                <div class="gwp-mob-subrow">
+                  <div class="mob-item-status">${isItemComplete ? '✅ Concluída (' + mobSetsCount + '/' + mobSetsCount + ')' : 'Alvo: ' + ex.reps + ' reps'}</div>
+                  <a class="yt-btn" href="https://www.youtube.com/results?search_query=${encodeURIComponent(o.yt)}" target="_blank" rel="noopener">▶ Vídeo</a>
+                </div>
+                <div class="mob-sets-row">${setBtnsHtml}</div>
+              </div>
             </div>
           `;
         }).join("");
@@ -478,23 +499,37 @@ export function renderAll() {
         card.className = "ex-card gwp-card" + (allMobDone ? " gwp-card-done" : "");
         card.innerHTML = `
           <div class="gwp-card-progress"><div class="gwp-card-progress-fill" style="width:${mobPct}%;"></div></div>
-          <div class="ex-header gwp-header">
-            <div>
-              <span class="ex-tag">${ex.cat}</span>
-              <button type="button" class="ex-muscle-badge" onclick="openMuscleModalForEx('${ex.id}', 'anatomy')" title="Ver anatomia e animação">💪 ${ex.muscleGroup} ⓘ</button><button type="button" class="ex-howto-badge" onclick="openMuscleModalForEx('${ex.id}', 'howto')" title="Ver imagem do equipamento e como fazer">🖼️ Como Fazer</button>
-              <div class="ex-title">Sequência Completa (${completedExercisesCount}/${opts.length} concluídas)</div>
+          <div class="gwp-card-body">
+            <div class="ex-header gwp-header" style="margin-bottom:8px;">
+              <div class="gwp-header-main">
+                <div class="gwp-badges-row">
+                  <span class="ex-tag">${ex.cat}</span>
+                  <button type="button" class="ex-muscle-badge" onclick="openMuscleModalForEx('${ex.id}', 'anatomy')" title="Ver anatomia e animação">💪 ${ex.muscleGroup}</button>
+                </div>
+                <div class="ex-title">Sequência de Mobilidade (${completedExercisesCount}/${opts.length} concluídas)</div>
+              </div>
+              <button type="button" class="rest-trigger-btn gwp-rest-btn" id="exTimerBtn-${ex.id}" data-default-label="⏱️ ${ex.rest}s" onclick="toggleInlineTimer('exTimerBtn-${ex.id}', ${ex.rest})">⏱️ ${ex.rest}s</button>
             </div>
+            <div class="ex-obs gwp-obs">${ex.obs}</div>
+            <div class="gwp-mob-list">${mobItemsHtml}</div>
           </div>
-          <div class="ex-meta">
-            <span>Exercícios: <b>${opts.length} em sequência</b></span>
-            <span>Séries/exercício: <b>${mobSetsCount}</b></span>
-            <span>Alvo: <b>${ex.reps}</b></span>
-            <button type="button" class="rest-trigger-btn" id="exTimerBtn-${ex.id}" data-default-label="⏱️ ${ex.rest}s" onclick="toggleInlineTimer('exTimerBtn-${ex.id}', ${ex.rest})">⏱️ ${ex.rest}s</button>
-          </div>
-          <div class="ex-obs">${ex.obs}</div>
-          <div>${mobItemsHtml}</div>
         `;
         listEl.appendChild(card);
+
+        mobPhotoTasks.forEach(t => {
+          fetchPosterPhotoUrls(t.optId, t.label).then(urls => {
+            const imgEl = document.getElementById(t.imgId);
+            if (!imgEl || !urls || !urls.length) return;
+            imgEl.src = urls[0];
+            imgEl.dataset.url0 = urls[0];
+            if (urls[1]) {
+              imgEl.dataset.url1 = urls[1];
+              const pre = new Image();
+              pre.src = urls[1];
+            }
+            imgEl.classList.add("loaded");
+          }).catch(() => {});
+        });
         return;
       }
 
