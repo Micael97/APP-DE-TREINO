@@ -283,43 +283,48 @@ function buildFallbackProceduralBody(THREE, agSet, sySet, anSet) {
   return { root: group, animatedMeshes };
 }
 
+let studioLightTheme = true; // true = Estúdio Claro (estilo Fitness Online), false = Estúdio Escuro
+
 function createRoleMaterial(THREE, role) {
   if (role === "agonist") {
     return new THREE.MeshPhysicalMaterial({
-      color: 0xef4444,
-      emissive: 0xdc2626,
-      emissiveIntensity: 0.55,
-      roughness: 0.35,
-      metalness: 0.08,
-      clearcoat: 0.25
+      color: 0xe11d48,
+      emissive: 0xb91c1c,
+      emissiveIntensity: 0.48,
+      roughness: 0.32,
+      metalness: 0.04,
+      clearcoat: 0.32,
+      clearcoatRoughness: 0.28
     });
   }
   if (role === "synergist") {
     return new THREE.MeshPhysicalMaterial({
-      color: 0xf59e0b,
-      emissive: 0xd97706,
-      emissiveIntensity: 0.35,
-      roughness: 0.40,
-      metalness: 0.06
+      color: 0xf97316,
+      emissive: 0xc2410c,
+      emissiveIntensity: 0.26,
+      roughness: 0.38,
+      metalness: 0.04,
+      clearcoat: 0.18
     });
   }
   if (role === "antagonist") {
     return new THREE.MeshPhysicalMaterial({
-      color: 0x38bdf8,
-      emissive: 0x0284c7,
-      emissiveIntensity: 0.28,
-      roughness: 0.42,
-      metalness: 0.06
+      color: 0x2563eb,
+      emissive: 0x1d4ed8,
+      emissiveIntensity: 0.18,
+      roughness: 0.44,
+      metalness: 0.04
     });
   }
-  return new THREE.MeshStandardMaterial({
-    color: 0x475569,
-    emissive: 0x0f172a,
-    emissiveIntensity: 0.10,
-    roughness: 0.62,
-    metalness: 0.08,
-    transparent: true,
-    opacity: 0.58
+  // Corpo anatômico estilo estúdio clínico (cinza-prata / porcelana nítida com alto contraste para o músculo vermelho)
+  return new THREE.MeshPhysicalMaterial({
+    color: studioLightTheme ? 0xc4ccd6 : 0x7b8798,
+    emissive: studioLightTheme ? 0x1e293b : 0x0f172a,
+    emissiveIntensity: studioLightTheme ? 0.03 : 0.08,
+    roughness: 0.48,
+    metalness: 0.05,
+    clearcoat: 0.12,
+    clearcoatRoughness: 0.55
   });
 }
 
@@ -340,6 +345,13 @@ export function unmountMuscle3D() {
 
 export function setMuscle3DView(viewMode) {
   if (!activeViewer) return;
+  if (viewMode === "theme") {
+    studioLightTheme = !studioLightTheme;
+    if (activeViewer.applyStudioTheme) activeViewer.applyStudioTheme();
+    const tBtn = document.getElementById("m3dThemeBtn");
+    if (tBtn) tBtn.textContent = studioLightTheme ? "🌙 Fundo Escuro" : "☀️ Fundo Estúdio";
+    return;
+  }
   if (viewMode === "rotate") {
     activeViewer.autoRotate = !activeViewer.autoRotate;
     activeViewer.controls.autoRotate = activeViewer.autoRotate;
@@ -386,7 +398,7 @@ export async function mountMuscle3D(containerId, profile) {
     const h = Math.max(container.clientHeight || 310, 280);
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x0b1220);
+    scene.background = new THREE.Color(studioLightTheme ? 0xeef2f7 : 0x0b1220);
 
     const camera = new THREE.PerspectiveCamera(36, w / h, 0.05, 50);
     const preset = viewer.focusPreset;
@@ -396,22 +408,48 @@ export async function mountMuscle3D(containerId, profile) {
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.setSize(w, h);
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.15;
+    renderer.toneMappingExposure = studioLightTheme ? 1.08 : 1.18;
     container.innerHTML = "";
     container.appendChild(renderer.domElement);
     viewer.renderer = renderer;
 
-    // Iluminação de estúdio 3 pontos (realça definição das fibras musculares)
-    scene.add(new THREE.HemisphereLight(0xdbeafe, 0x0f172a, 0.95));
-    const keyLight = new THREE.DirectionalLight(0xffffff, 1.5);
-    keyLight.position.set(2.5, 3.2, 3.0);
+    // Iluminação clínica de estúdio 3 pontos (destaca volume e fibras musculares no estilo Fitness Online)
+    const hemiLight = new THREE.HemisphereLight(0xffffff, studioLightTheme ? 0xcbd5e1 : 0x0f172a, studioLightTheme ? 1.15 : 0.95);
+    scene.add(hemiLight);
+    const keyLight = new THREE.DirectionalLight(0xffffff, studioLightTheme ? 1.45 : 1.55);
+    keyLight.position.set(2.4, 3.6, 3.2);
     scene.add(keyLight);
-    const fillLight = new THREE.DirectionalLight(0x93c5fd, 0.85);
-    fillLight.position.set(-2.5, 1.5, -2.5);
+    const fillLight = new THREE.DirectionalLight(0xe2e8f0, studioLightTheme ? 0.95 : 0.85);
+    fillLight.position.set(-2.6, 1.8, -2.4);
     scene.add(fillLight);
-    const rimLight = new THREE.DirectionalLight(0xfca5a5, 0.45);
-    rimLight.position.set(0, 2.0, -3.5);
+    const rimLight = new THREE.DirectionalLight(0xfecdd3, 0.50);
+    rimLight.position.set(0, 2.2, -3.6);
     scene.add(rimLight);
+
+    // Base circular sutil de estúdio sob os pés
+    const floorMat = new THREE.MeshBasicMaterial({
+      color: studioLightTheme ? 0xd8e0ea : 0x1e293b,
+      transparent: true,
+      opacity: studioLightTheme ? 0.75 : 0.55
+    });
+    const floorDisc = new THREE.Mesh(new THREE.CircleGeometry(0.62, 48), floorMat);
+    floorDisc.rotation.x = -Math.PI / 2;
+    floorDisc.position.y = -1.01;
+    scene.add(floorDisc);
+
+    let neutralMatRef = null;
+    viewer.applyStudioTheme = () => {
+      scene.background = new THREE.Color(studioLightTheme ? 0xeef2f7 : 0x0b1220);
+      renderer.toneMappingExposure = studioLightTheme ? 1.08 : 1.18;
+      hemiLight.groundColor.setHex(studioLightTheme ? 0xcbd5e1 : 0x0f172a);
+      hemiLight.intensity = studioLightTheme ? 1.15 : 0.95;
+      floorMat.color.setHex(studioLightTheme ? 0xd8e0ea : 0x1e293b);
+      if (neutralMatRef) {
+        neutralMatRef.color.setHex(studioLightTheme ? 0xc4ccd6 : 0x7b8798);
+        neutralMatRef.emissive.setHex(studioLightTheme ? 0x1e293b : 0x0f172a);
+        neutralMatRef.emissiveIntensity = studioLightTheme ? 0.03 : 0.08;
+      }
+    };
 
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
@@ -443,6 +481,7 @@ export async function mountMuscle3D(containerId, profile) {
       const matSynergist = createRoleMaterial(THREE, "synergist");
       const matAntagonist = createRoleMaterial(THREE, "antagonist");
       const matNeutral = createRoleMaterial(THREE, "neutral");
+      neutralMatRef = matNeutral;
 
       model.traverse(obj => {
         if (!obj.isMesh) return;
@@ -521,13 +560,20 @@ export async function mountMuscle3D(containerId, profile) {
       viewer.rafId = requestAnimationFrame(animate);
       const t = clock.getElapsedTime();
 
-      // Pulso suave de ativação muscular nos agonistas
-      const pulse = 0.45 + 0.30 * (0.5 + 0.5 * Math.sin(t * 3.2));
+      // Pulso rítmico de contração muscular (Concêntrica -> Excêntrica)
+      const wave = 0.5 + 0.5 * Math.sin(t * 2.8);
+      const pulse = 0.28 + 0.52 * wave;
       for (let i = 0; i < animatedMeshes.length; i++) {
         const m = animatedMeshes[i];
         if (m.userData.muscleRole === "agonist" && m.material) {
           m.material.emissiveIntensity = pulse;
         }
+      }
+      const phaseEl = document.getElementById("m3dPhaseBadge");
+      if (phaseEl) {
+        const contracting = Math.cos(t * 2.8) >= 0;
+        const txt = contracting ? "🔴 Contração (Concêntrica)" : "🔵 Retorno Controlado (Excêntrica)";
+        if (phaseEl.textContent !== txt) phaseEl.textContent = txt;
       }
 
       // Transição suave de câmera ao clicar em Frente / Costas / Focar Músculo

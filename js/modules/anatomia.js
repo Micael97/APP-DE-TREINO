@@ -847,17 +847,21 @@ export function renderHowToModalContent(opts) {
       <div style="width:100%; position:relative;">
         ${visualModeBar}
         <div id="m3dStatusBadge" style="font-size:0.70rem; color:#93c5fd; font-weight:700; text-align:center; margin-bottom:6px;">⏳ Carregando anatomia 3D realista...</div>
-        <div id="muscle3dMount" style="width:100%; height:300px; border-radius:12px; overflow:hidden; border:1px solid #334155; background:#0b1220; touch-action:none;"></div>
+        <div style="position:relative; width:100%; border-radius:12px; overflow:hidden; border:1px solid #334155; background:#eef2f7;">
+          <div id="muscle3dMount" style="width:100%; height:310px; touch-action:none;"></div>
+          <div id="m3dPhaseBadge" style="position:absolute; bottom:8px; left:50%; transform:translateX(-50%); background:rgba(15,23,42,0.86); color:#f8fafc; border:1px solid rgba(255,255,255,0.18); border-radius:999px; padding:4px 11px; font-size:0.68rem; font-weight:800; white-space:nowrap; pointer-events:none; backdrop-filter:blur(6px);">🔴 Contração (Concêntrica)</div>
+        </div>
         <div style="display:flex; justify-content:center; gap:10px; flex-wrap:wrap; margin-top:7px; font-size:0.68rem; font-weight:700;">
-          <span style="color:#f87171;">🔴 Foco Principal</span>
-          <span style="color:#fbbf24;">🟡 Sinergista</span>
-          <span style="color:#38bdf8;">🔵 Estabilizador</span>
+          <span style="color:#f43f5e;">🔴 Foco Principal</span>
+          <span style="color:#fb923c;">🟠 Sinergista</span>
+          <span style="color:#60a5fa;">🔵 Estabilizador</span>
         </div>
         <div style="display:flex; justify-content:center; gap:6px; flex-wrap:wrap; margin-top:8px;">
           <button type="button" class="anat-pill-btn active" onclick="setMuscle3DView('focus')">🎯 Focar Músculo</button>
           <button type="button" class="anat-pill-btn" onclick="setMuscle3DView('front')">👤 Frente</button>
           <button type="button" class="anat-pill-btn" onclick="setMuscle3DView('back')">🔄 Costas</button>
           <button type="button" id="m3dRotateBtn" class="anat-pill-btn" onclick="setMuscle3DView('rotate')">▶ Girar 360°</button>
+          <button type="button" id="m3dThemeBtn" class="anat-pill-btn" onclick="setMuscle3DView('theme')">🌙 Fundo Escuro</button>
         </div>
         <div style="font-size:0.62rem; color:#64748b; text-align:center; margin-top:5px;">Anatomia 3D: BodyParts3D / Kinetic Atlas (CC BY 4.0)</div>
       </div>
