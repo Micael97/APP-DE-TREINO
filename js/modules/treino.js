@@ -352,11 +352,12 @@ export function renderAll() {
         }).join("");
 
         const allMobDone = completedExercisesCount === opts.length;
+        const mobPct = opts.length > 0 ? Math.round((completedExercisesCount / opts.length) * 100) : 0;
         const card = document.createElement("div");
-        card.className = "ex-card";
-        if (allMobDone) card.style.borderColor = "var(--success)";
+        card.className = "ex-card gwp-card" + (allMobDone ? " gwp-card-done" : "");
         card.innerHTML = `
-          <div class="ex-header">
+          <div class="gwp-card-progress"><div class="gwp-card-progress-fill" style="width:${mobPct}%;"></div></div>
+          <div class="ex-header gwp-header">
             <div>
               <span class="ex-tag">${ex.cat}</span>
               <button type="button" class="ex-muscle-badge" onclick="openMuscleModalForEx('${ex.id}', 'anatomy')" title="Ver anatomia e animação">💪 ${ex.muscleGroup} ⓘ</button><button type="button" class="ex-howto-badge" onclick="openMuscleModalForEx('${ex.id}', 'howto')" title="Ver imagem do equipamento e como fazer">🖼️ Como Fazer</button>
@@ -390,49 +391,69 @@ export function renderAll() {
 
       let setsHtml = "";
       let doneSetsCount = 0;
+      let firstPendingFound = false;
       for (let s = 1; s <= effectiveSets; s++) {
         const entry = appState.logs[getLogKey(appState.currentWeek, appState.currentDay, ex.id, activeOpt.id, s)] || { weight: "", reps: "", done: false };
         if (entry.done) doneSetsCount++;
+        const isNextSet = !entry.done && !firstPendingFound;
+        if (isNextSet) firstPendingFound = true;
         const subText = (entry.done && (entry.weight || entry.reps))
-          ? `<small>${entry.weight || 0}kg × ${entry.reps || 0}</small>`
+          ? `<small>${entry.weight || 0} kg × ${entry.reps || 0}</small>`
           : `<small>${ex.reps} reps</small>`;
 
         setsHtml += `
-          <button type="button" class="ex-set-btn ${entry.done ? 'completed' : ''}"
+          <button type="button" class="ex-set-btn ${entry.done ? 'completed' : ''} ${isNextSet ? 'next-set' : ''}"
             onclick="openSetModal('${ex.id}', '${activeOpt.id}', ${s})">
-            <span>${entry.done ? '✓ Série ' + s : 'Série ' + s}</span>
+            <span class="gwp-set-top">${entry.done ? '✓' : s}</span>
+            <span class="gwp-set-lbl">Série ${s}</span>
             ${subText}
           </button>
         `;
       }
 
+      const pctDone = effectiveSets > 0 ? Math.round((doneSetsCount / effectiveSets) * 100) : 0;
+      const isExComplete = doneSetsCount === effectiveSets && effectiveSets > 0;
       const prevHistStr = getPreviousExerciseHistory(ex, appState.currentDay, activeOpt);
       const prevHistHtml = prevHistStr ? `<div class="ex-prev-history">${prevHistStr}</div>` : "";
-      const safeLabelJs = activeOpt.label.replace(/'/g, "\\'");
       const card = document.createElement("div");
-      card.className = "ex-card";
-      if (doneSetsCount === effectiveSets) card.style.borderColor = "var(--success)";
+      card.className = "ex-card gwp-card" + (isExComplete ? " gwp-card-done" : "");
       card.innerHTML = `
-        <div class="ex-header">
-          <div>
-            <span class="ex-tag">${ex.cat}</span>
-            <button type="button" class="ex-muscle-badge" onclick="openMuscleModalForEx('${ex.id}', 'anatomy')" title="Ver anatomia e animação">💪 ${ex.muscleGroup} ⓘ</button><button type="button" class="ex-howto-badge" onclick="openMuscleModalForEx('${ex.id}', 'howto')" title="Ver imagem do equipamento e como fazer">🖼️ Como Fazer</button>${adaptTags.length ? `<span class="adapted-badge">${adaptTags.join(' • ')}</span>` : ''}
+        <div class="gwp-card-progress"><div class="gwp-card-progress-fill" style="width:${pctDone}%;"></div></div>
+        <div class="ex-header gwp-header">
+          <div class="gwp-header-main">
+            <div class="gwp-badges-row">
+              <span class="ex-tag">${ex.cat}</span>
+              <button type="button" class="ex-muscle-badge" onclick="openMuscleModalForEx('${ex.id}', 'anatomy')" title="Ver anatomia e animação">💪 ${ex.muscleGroup}</button>
+              ${adaptTags.length ? `<span class="adapted-badge">${adaptTags.join(' • ')}</span>` : ''}
+            </div>
             <div class="ex-title">${activeOpt.label}</div>
           </div>
+          <div class="gwp-header-right">
+            <span class="gwp-count-pill ${isExComplete ? 'done' : ''}">${isExComplete ? '✓ ' : ''}${doneSetsCount}/${effectiveSets}</span>
+            <button type="button" class="ex-howto-badge gwp-icon-btn" onclick="openMuscleModalForEx('${ex.id}', 'howto', '${activeOpt.id}')" title="Foto real, 3D e como fazer">🖼️</button>
+          </div>
         </div>
-        <div class="equip-selector-box">
-          <span class="equip-label">❚█══█❚ Aparelho / Variação (${opts.length} opções):</span>
-          <div class="equip-options">${optionsHtml}</div>
+        <div class="ex-meta gwp-meta-bar">
+          <div class="gwp-meta-chips">
+            <span class="gwp-meta-chip">🎯 ${ex.reps}</span>
+            <span class="gwp-meta-chip">🔥 RIR ${effectiveRir}</span>
+          </div>
+          <button type="button" class="rest-trigger-btn gwp-rest-btn" id="exTimerBtn-${ex.id}" data-default-label="⏱️ ${ex.rest}s" onclick="toggleInlineTimer('exTimerBtn-${ex.id}', ${ex.rest})">⏱️ ${ex.rest}s</button>
         </div>
-        <div class="ex-meta">
-          <span>Séries: <b>${doneSetsCount}/${effectiveSets}</b></span>
-          <span>Alvo: <b>${ex.reps}</b></span>
-          <span>RIR: <b>${effectiveRir}</b></span>
-          <button type="button" class="rest-trigger-btn" id="exTimerBtn-${ex.id}" data-default-label="⏱️ ${ex.rest}s" onclick="toggleInlineTimer('exTimerBtn-${ex.id}', ${ex.rest})">⏱️ ${ex.rest}s</button>
-        </div>
-        <div class="ex-obs">${getVariationObs(activeOpt, ex)}</div>
         ${prevHistHtml}
-        <div class="ex-sets-grid">${setsHtml}</div>
+        <div class="ex-sets-grid gwp-sets-grid">${setsHtml}</div>
+        <div class="ex-obs gwp-obs">${getVariationObs(activeOpt, ex)}</div>
+        ${opts.length > 1 ? `
+          <details class="gwp-equip-details">
+            <summary class="gwp-equip-summary">
+              <span>🔄 Trocar aparelho / variação (${opts.length} opções)</span>
+              <span class="gwp-equip-chev">▾</span>
+            </summary>
+            <div class="equip-selector-box gwp-equip-inner">
+              <div class="equip-options">${optionsHtml}</div>
+            </div>
+          </details>
+        ` : ''}
       `;
       listEl.appendChild(card);
     });
@@ -639,4 +660,3 @@ export function toggleMobilitySet(exId, optId, setNum, restSec) {
     startInlineTimer('exTimerBtn-' + exId, restSec || 30);
   }
 }
-
