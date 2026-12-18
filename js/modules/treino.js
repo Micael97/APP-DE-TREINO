@@ -1,7 +1,6 @@
 // Aba principal de treino: renderização da lista de exercícios, cronômetro da sessão e registro de séries
 import { WORKOUT_DB } from "../data/treinos.js";
-import { getVariationObs, getEquipIllustType } from "../data/equipamentos.js";
-import { getExercisePhotoUrls } from "./anatomia.js";
+import { getVariationObs } from "../data/equipamentos.js";
 import {
   appState,
   saveState,
@@ -216,6 +215,90 @@ export function selectEquipment(exId, optId) {
 
 
 
+
+const POSTER_DB_URLS = [
+  "https://cdn.jsdelivr.net/gh/yuhonas/free-exercise-db@main/dist/exercises.json",
+  "https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/dist/exercises.json"
+];
+const POSTER_IMG_BASE = "https://cdn.jsdelivr.net/gh/yuhonas/free-exercise-db@main/exercises/";
+let _posterDbPromise = null;
+
+function loadPosterPhotoDb() {
+  if (_posterDbPromise) return _posterDbPromise;
+  _posterDbPromise = (async () => {
+    for (const url of POSTER_DB_URLS) {
+      try {
+        const res = await fetch(url, { cache: "force-cache" });
+        if (res.ok) {
+          const data = await res.json();
+          if (Array.isArray(data) && data.length) return data;
+        }
+      } catch (_) {}
+    }
+    return [];
+  })();
+  return _posterDbPromise;
+}
+
+const POSTER_OPT_QUERIES = {
+  sup_inc_halt: "Incline Dumbbell Press", sup_halt: "Dumbbell Bench Press", sup_bar: "Barbell Bench Press - Medium Grip",
+  sup_maq: "Machine Bench Press", sup_hoist: "Leverage Chest Press",
+  rem_cav_apoio: "Lying T-Bar Row", rem_banco45: "Dumbbell Incline Row", rem_maq_art: "Leverage Iso Row",
+  rem_curv_bar: "Bent Over Barbell Row", rem_cav_livre: "T-Bar Row with Handle",
+  des_halt: "Seated Dumbbell Press", des_maq: "Leverage Shoulder Press", des_barra: "Seated Barbell Military Press",
+  pux_pron: "Wide-Grip Lat Pulldown", pux_neut: "Close-Grip Front Lat Pulldown",
+  ele_halt_sent: "Seated Side Lateral Raise", ele_polia: "Cable Seated Lateral Raise",
+  ele_maq_pan: "Side Lateral Raise", ele_halt_pe: "Side Lateral Raise",
+  tri_testa_halt: "Lying Dumbbell Tricep Extension", tri_testa_polia: "Cable Lying Triceps Extension", tri_testa_w: "EZ-Bar Skullcrusher",
+  bic_halt_sent: "Alternate Incline Dumbbell Curl", bic_mart_sent: "Hammer Curls",
+  bic_polia: "Cable Hammer Curls - Rope Attachment", bic_bar_w: "EZ-Bar Curl",
+  aga_hack: "Hack Squat", aga_pend: "Hack Squat", aga_belt: "Barbell Squat", aga_livre: "Barbell Full Squat",
+  pos_hip_maq: "Barbell Hip Thrust", pos_hip_bar: "Barbell Hip Thrust", pos_hip_smith: "Barbell Hip Thrust",
+  pos_rdl_bar: "Romanian Deadlift", pos_rdl_halt: "Romanian Deadlift With Dumbbells",
+  leg_45: "Leg Press", leg_horiz: "Leg Press", leg_art: "Leg Press",
+  fle_mesa: "Lying Leg Curls", fle_unilat: "Standing Leg Curl",
+  pan_leg45: "Calf Press On The Leg Press Machine", pan_leg_h: "Calf Press On The Leg Press Machine",
+  pan_sent: "Seated Calf Raise", pan_pe_maq: "Standing Calf Raises", pan_smith: "Smith Machine Calf Raise",
+  cor_birddog: "Superman", cor_sideplank: "Side Bridge", cor_deadbug: "Dead Bug", cor_roda: "Ab Roller", cor_prancha: "Plank",
+  qui_sup_halt: "Incline Dumbbell Press", qui_sup_maq: "Leverage Incline Chest Press", qui_sup_smith: "Smith Machine Incline Bench Press",
+  qui_bar_livre: "Pullups", qui_bar_grav: "Band Assisted Pull-Up", qui_pux_art: "Full Range-Of-Motion Lat Pulldown",
+  qui_rem_serr: "One-Arm Dumbbell Row", qui_rem_maq_uni: "Leverage Iso Row", qui_rem_baixa: "Seated Cable Rows",
+  qui_cru_maq: "Reverse Machine Flyes", qui_cru_pol: "Cable Rear Delt Fly", qui_facepull: "Face Pull",
+  qui_ele_pol: "One-Arm Side Laterals", qui_ele_maq: "Seated Side Lateral Raise", qui_ele_halt: "Seated Side Lateral Raise",
+  qui_bic_inc: "Incline Dumbbell Curl", qui_bic_scott_m: "Machine Preacher Curls", qui_bic_scott_w: "Preacher Curl",
+  qui_tri_corda: "Triceps Pushdown - Rope Attachment", qui_tri_barra_v: "Triceps Pushdown - V-Bar Attachment",
+  sex_leg_uni_45: "Single Leg Press", sex_leg_uni_h: "Single Leg Press",
+  sex_bulg_apoio: "Single Leg Split Squat", sex_bulg_halt: "Dumbbell Lunges", sex_bulg_smith: "Smith Single-Leg Split Squat",
+  sex_ext_bilat: "Leg Extensions", sex_ext_iso: "Leg Extensions", sex_ext_uni: "Single-Leg Leg Extension",
+  sex_fle_cad: "Seated Leg Curl", sex_fle_cad_uni: "Seated Leg Curl", sex_fle_mesa: "Lying Leg Curls",
+  sex_cad_adu: "Thigh Adductor", sex_cad_abd: "Thigh Abductor", sex_copen: "Side Bridge",
+  sex_pan_sent: "Seated Calf Raise", sex_pan_leg: "Calf Press On The Leg Press Machine",
+  sex_pal_pe: "Pallof Press", sex_pal_ajo: "Pallof Press With Rotation"
+};
+
+async function fetchPosterPhotoUrls(optId, equipLabel) {
+  const db = await loadPosterPhotoDb();
+  if (!db.length) return [];
+  const target = (POSTER_OPT_QUERIES[optId] || equipLabel || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+  if (!target) return [];
+  const norm = s => String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+  let match = db.find(e => e.images && e.images.length && norm(e.name) === target);
+  if (!match) match = db.find(e => e.images && e.images.length && (norm(e.name).includes(target) || target.includes(norm(e.name))));
+  if (!match) {
+    const tks = target.split(" ").filter(w => w.length > 2);
+    let best = null, bestSc = 0;
+    for (const e of db) {
+      if (!e.images || !e.images.length) continue;
+      const en = norm(e.name);
+      let sc = 0;
+      for (const tk of tks) if (en.includes(tk)) sc += 2;
+      if (sc > bestSc) { bestSc = sc; best = e; }
+    }
+    if (bestSc >= 2) match = best;
+  }
+  return (match && match.images) ? match.images.slice(0, 2).map(p => POSTER_IMG_BASE + p) : [];
+}
+
 let posterMotionTimer = null;
 let posterMotionOn = true;
 let posterFrameIdx = 0;
@@ -393,8 +476,7 @@ export function renderAll() {
         `;
         track.appendChild(poster);
 
-        const illustType = getEquipIllustType(ex, activeOpt);
-        getExercisePhotoUrls(activeOpt.id, activeOpt.label, illustType).then(urls => {
+        fetchPosterPhotoUrls(activeOpt.id, activeOpt.label).then(urls => {
           const imgEl = document.getElementById(imgId);
           if (!imgEl || !urls || !urls.length) return;
           imgEl.src = urls[0];
