@@ -253,7 +253,16 @@ const POSTER_OPT_QUERIES = {
   pux_pron: "Wide-Grip Lat Pulldown", pux_neut: "Close-Grip Front Lat Pulldown",
   ele_halt_sent: "Seated Side Lateral Raise", ele_polia: "Cable Seated Lateral Raise",
   ele_maq_pan: "Side Lateral Raise", ele_halt_pe: "Side Lateral Raise",
-  tri_testa_halt: "Lying Dumbbell Tricep Extension", tri_testa_polia: "Cable Lying Triceps Extension", tri_testa_w: "EZ-Bar Skullcrusher",
+  tri_testa_halt: "Lying Dumbbell Tricep Extension",
+  tri_franc_polia: "Cable One Arm Tricep Extension",
+  tri_maq_merg: "Dip Machine",
+  tri_polia_uni: "Cable One Arm Tricep Extension",
+  cor_abd_maq: "Ab Crunch Machine",
+  cor_infra_par: "Knee/Hip Raise On Parallel Bars",
+  qui_bic_bay: "Overhead Cable Curl",
+  qui_bic_corda: "Cable Hammer Curls - Rope Attachment",
+  sex_woodchop: "Standing Cable Wood Chop",
+  sex_abd_maq: "Ab Crunch Machine", tri_testa_polia: "Cable Lying Triceps Extension", tri_testa_w: "EZ-Bar Skullcrusher",
   bic_halt_sent: "Alternate Incline Dumbbell Curl", bic_mart_sent: "Hammer Curls",
   bic_polia: "Cable Hammer Curls - Rope Attachment", bic_bar_w: "EZ-Bar Curl",
   aga_hack: "Hack Squat", aga_pend: "Hack Squat", aga_belt: "Barbell Squat", aga_livre: "Barbell Full Squat",
@@ -333,6 +342,64 @@ if (typeof window !== "undefined") {
       btn.title = posterMotionOn ? "Pausar movimento" : "Ativar movimento";
     });
     syncPosterMotionTimer();
+  };
+}
+
+
+function getExNoteKey(week, day, exId) {
+  return `w${week}_${day}_${exId}`;
+}
+
+function getExerciseNote(week, day, exId) {
+  if (!appState.exerciseNotes || typeof appState.exerciseNotes !== "object") {
+    appState.exerciseNotes = {};
+  }
+  return appState.exerciseNotes[getExNoteKey(week, day, exId)] || { altVar: "", desc: "" };
+}
+
+function escapeHtmlAttr(str) {
+  return String(str || "").replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+
+function buildObservationCardHtml(exId) {
+  const note = getExerciseNote(appState.currentWeek, appState.currentDay, exId);
+  const hasContent = Boolean((note.altVar && note.altVar.trim()) || (note.desc && note.desc.trim()));
+  const badgeId = `obsSaved_${exId}`;
+  return `
+    <div class="gwp-obs-card ${hasContent ? 'has-note' : ''}">
+      <div class="gwp-obs-card-head">
+        <span class="gwp-obs-card-title">📝 Observação</span>
+        <span class="gwp-obs-saved-pill" id="${badgeId}">${hasContent ? '✓ Salvo' : 'Opcional'}</span>
+      </div>
+      <div class="gwp-obs-fields">
+        <input type="text" class="gwp-obs-input"
+          placeholder="Outra variação que fez no dia (ex: Tríceps Francês, máquina diferente...)"
+          value="${escapeHtmlAttr(note.altVar)}"
+          oninput="saveExerciseNoteField('${exId}', 'altVar', this.value)" />
+        <textarea class="gwp-obs-textarea" rows="2"
+          placeholder="Descreva como foi o exercício (carga, execução, pump, desconforto...)"
+          oninput="saveExerciseNoteField('${exId}', 'desc', this.value)">${escapeHtmlAttr(note.desc)}</textarea>
+      </div>
+    </div>
+  `;
+}
+
+if (typeof window !== "undefined") {
+  window.saveExerciseNoteField = (exId, field, value) => {
+    if (!appState.exerciseNotes || typeof appState.exerciseNotes !== "object") {
+      appState.exerciseNotes = {};
+    }
+    const k = getExNoteKey(appState.currentWeek, appState.currentDay, exId);
+    const cur = appState.exerciseNotes[k] || { altVar: "", desc: "" };
+    cur[field] = String(value || "");
+    cur.updatedAt = new Date().toISOString();
+    appState.exerciseNotes[k] = cur;
+    saveState(true);
+    const badge = document.getElementById(`obsSaved_${exId}`);
+    if (badge) {
+      const filled = Boolean(cur.altVar.trim() || cur.desc.trim());
+      badge.textContent = filled ? "✓ Salvo" : "Opcional";
+    }
   };
 }
 
@@ -511,6 +578,7 @@ export function renderAll() {
               <button type="button" class="rest-trigger-btn gwp-rest-btn" id="exTimerBtn-${ex.id}" data-default-label="⏱️ ${ex.rest}s" onclick="toggleInlineTimer('exTimerBtn-${ex.id}', ${ex.rest})">⏱️ ${ex.rest}s</button>
             </div>
             <div class="ex-obs gwp-obs">${ex.obs}</div>
+            ${buildObservationCardHtml(ex.id)}
             <div class="gwp-mob-list">${mobItemsHtml}</div>
           </div>
         `;
@@ -610,6 +678,7 @@ export function renderAll() {
         ${prevHistHtml}
         <div class="ex-sets-grid gwp-sets-grid">${setsHtml}</div>
         <div class="ex-obs gwp-obs">${getVariationObs(activeOpt, ex)}</div>
+        ${buildObservationCardHtml(ex.id)}
         ${opts.length > 1 ? `
           <details class="gwp-equip-details">
             <summary class="gwp-equip-summary">

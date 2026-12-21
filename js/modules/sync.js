@@ -170,6 +170,16 @@ export async function autoSyncFromSheetsOnLoad() {
         appState.sessions = mergeSessions(data.state.sessions, appState.sessions);
         appState.selectedEquip = Object.assign({}, appState.selectedEquip || {}, data.state.selectedEquip || {});
         appState.gameWarmupDone = Object.assign({}, appState.gameWarmupDone || {}, data.state.gameWarmupDone || {});
+        if (data.state.exerciseNotes && typeof data.state.exerciseNotes === "object") {
+          appState.exerciseNotes = Object.assign({}, data.state.exerciseNotes, appState.exerciseNotes || {});
+          Object.keys(data.state.exerciseNotes).forEach(nk => {
+            const rn = data.state.exerciseNotes[nk];
+            const ln = appState.exerciseNotes[nk];
+            if (rn && (!ln || (rn.updatedAt && (!ln.updatedAt || rn.updatedAt > ln.updatedAt)))) {
+              appState.exerciseNotes[nk] = rn;
+            }
+          });
+        }
         if (data.state.fatigue) {
           Object.keys(data.state.fatigue).forEach(k => {
             const rf = data.state.fatigue[k];
