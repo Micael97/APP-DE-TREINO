@@ -2619,3 +2619,73 @@ select:focus, input:focus, textarea:focus {
   gap: 8px;
   margin-bottom: 7px;
 }
+
+/* === LISTA VERTICAL (1 COLUNA) + CARD DE OBSERVAÇÃO === */
+#workoutList {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 14px !important;
+}
+#workoutList .ex-card {
+  width: 100%;
+  margin-bottom: 0 !important;
+}
+.gwp-obs-card {
+  background: #0b1017;
+  border: 1px solid rgba(50, 65, 86, 0.85);
+  border-radius: 12px;
+  padding: 10px 11px;
+  margin-bottom: 10px;
+  transition: border-color 0.2s ease;
+}
+.gwp-obs-card:focus-within,
+.gwp-obs-card.has-note {
+  border-color: rgba(0, 208, 132, 0.45);
+}
+.gwp-obs-card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 7px;
+}
+.gwp-obs-card-title {
+  font-size: 0.74rem;
+  font-weight: 800;
+  color: #e2e8f0;
+  letter-spacing: 0.2px;
+}
+.gwp-obs-saved-pill {
+  font-size: 0.65rem;
+  font-weight: 800;
+  color: #34f5a8;
+  background: rgba(0, 208, 132, 0.12);
+  border: 1px solid rgba(0, 208, 132, 0.30);
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+.gwp-obs-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.gwp-obs-input,
+.gwp-obs-textarea {
+  width: 100%;
+  background: #121923 !important;
+  border: 1px solid rgba(50, 65, 86, 0.9) !important;
+  border-radius: 9px !important;
+  color: #f3f6fa !important;
+  padding: 8px 10px;
+  font-size: 0.76rem;
+  font-family: inherit;
+  line-height: 1.35;
+}
+.gwp-obs-textarea {
+  resize: vertical;
+  min-height: 54px;
+}
+.gwp-obs-input::placeholder,
+.gwp-obs-textarea::placeholder {
+  color: #64748b;
+}
