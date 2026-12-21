@@ -341,8 +341,6 @@ if (typeof window !== "undefined") {
       btn.textContent = posterMotionOn ? "⏸" : "▶";
       btn.title = posterMotionOn ? "Pausar movimento" : "Ativar movimento";
     });
-    const cardioCard = buildCardioCardElement(appState.currentDay);
-    if (cardioCard) listEl.appendChild(cardioCard);
     syncPosterMotionTimer();
   };
 }
@@ -960,6 +958,8 @@ export function renderAll() {
         imgEl.classList.add("loaded");
       }).catch(() => {});
     });
+    const cardioCard = buildCardioCardElement(appState.currentDay);
+    if (cardioCard) listEl.appendChild(cardioCard);
     syncPosterMotionTimer();
   }
 
