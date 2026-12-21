@@ -46,7 +46,9 @@ function hasMeaningfulLocalData() {
   const hasFatigueHist = (appState.fatigueHistory || []).length > 0;
   const hasBody = (appState.bodyMetrics || []).length > 0 || Boolean(appState.bodyProfile && appState.bodyProfile.heightCm);
   const hasWarmup = Object.values(appState.gameWarmupDone || {}).some(Boolean);
-  return hasLogs || hasFinishedOrFilledSession || hasFatigueHist || hasBody || hasWarmup;
+  const hasNotes = Object.values(appState.exerciseNotes || {}).some(n => n && (n.altVar || n.desc));
+  const hasCardio = Object.values(appState.cardioLogs || {}).some(c => c && (c.done || c.minutes || c.stress || c.notes));
+  return hasLogs || hasFinishedOrFilledSession || hasFatigueHist || hasBody || hasWarmup || hasNotes || hasCardio;
 }
 
 function sessionRichnessScore(s) {
@@ -177,6 +179,16 @@ export async function autoSyncFromSheetsOnLoad() {
             const ln = appState.exerciseNotes[nk];
             if (rn && (!ln || (rn.updatedAt && (!ln.updatedAt || rn.updatedAt > ln.updatedAt)))) {
               appState.exerciseNotes[nk] = rn;
+            }
+          });
+        }
+        if (data.state.cardioLogs && typeof data.state.cardioLogs === "object") {
+          appState.cardioLogs = Object.assign({}, data.state.cardioLogs, appState.cardioLogs || {});
+          Object.keys(data.state.cardioLogs).forEach(ck => {
+            const rc = data.state.cardioLogs[ck];
+            const lc = appState.cardioLogs[ck];
+            if (rc && (!lc || (rc.updatedAt && (!lc.updatedAt || rc.updatedAt > lc.updatedAt)))) {
+              appState.cardioLogs[ck] = rc;
             }
           });
         }
