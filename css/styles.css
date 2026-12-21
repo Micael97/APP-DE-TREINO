@@ -2689,3 +2689,98 @@ select:focus, input:focus, textarea:focus {
 .gwp-obs-textarea::placeholder {
   color: #64748b;
 }
+
+/* === CARD DE REGISTRO DE CARDIO PÓS-TREINO === */
+.gwp-cardio-card {
+  border-color: rgba(56, 189, 248, 0.35);
+}
+.gwp-cardio-card.gwp-card-done {
+  border-color: var(--primary);
+}
+.gwp-cardio-tag {
+  background: rgba(56, 189, 248, 0.14) !important;
+  color: #7dd3fc !important;
+  border-color: rgba(56, 189, 248, 0.35) !important;
+}
+.gwp-cardio-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+}
+.gwp-cardio-done-btn {
+  flex-shrink: 0;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid var(--border-strong);
+  color: #e2e8f0;
+  font-size: 0.75rem;
+  font-weight: 800;
+  padding: 8px 12px;
+  border-radius: 10px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.15s ease;
+}
+.gwp-cardio-done-btn.done {
+  background: rgba(0, 208, 132, 0.18);
+  border-color: var(--primary);
+  color: #34f5a8;
+}
+.gwp-cardio-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 10px;
+}
+.gwp-cardio-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.gwp-cardio-field > span {
+  font-size: 0.70rem;
+  font-weight: 700;
+  color: #94a3b8;
+}
+.gwp-cardio-field-full {
+  grid-column: 1 / -1;
+}
+.gwp-cardio-stress-wrap {
+  margin-top: 10px;
+  background: #0b1017;
+  border: 1px solid rgba(50, 65, 86, 0.85);
+  border-radius: 12px;
+  padding: 9px 10px;
+}
+.gwp-stress-row {
+  display: grid;
+  grid-template-columns: repeat(10, 1fr);
+  gap: 4px;
+}
+.gwp-stress-btn {
+  height: 32px;
+  border-radius: 8px;
+  border: 1px solid rgba(50, 65, 86, 0.9);
+  background: #121923;
+  color: #cbd5e1;
+  font-size: 0.74rem;
+  font-weight: 800;
+  cursor: pointer;
+  padding: 0;
+  transition: all 0.12s ease;
+}
+.gwp-stress-btn.active.tone-low {
+  background: rgba(0, 208, 132, 0.22);
+  border-color: #00d084;
+  color: #6ee7b7;
+}
+.gwp-stress-btn.active.tone-mid {
+  background: rgba(245, 158, 11, 0.24);
+  border-color: #f59e0b;
+  color: #fde68a;
+}
+.gwp-stress-btn.active.tone-high {
+  background: rgba(239, 68, 68, 0.24);
+  border-color: #ef4444;
+  color: #fca5a5;
+}
