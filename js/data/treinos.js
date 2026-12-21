@@ -122,12 +122,18 @@ export const WORKOUT_DB = {
         optionsSafe: [
           { id: "tri_testa_halt", label: "Tríceps Testa Deitado c/ Halteres (Pegada Neutra)", yt: "triceps testa com halteres pegada neutra" },
           { id: "tri_testa_polia", label: "Tríceps Testa na Polia (Life Fitness / Impulse)", yt: "triceps testa na polia execucao" },
-          { id: "tri_testa_w", label: "Tríceps Testa Deitado c/ Barra W", yt: "triceps testa barra w execucao" }
+          { id: "tri_testa_w", label: "Tríceps Testa Deitado c/ Barra W", yt: "triceps testa barra w execucao" },
+          { id: "tri_franc_polia", label: "Tríceps Francês na Polia c/ Corda (Life Fitness / Cybex)", yt: "triceps frances polia corda execucao" },
+          { id: "tri_maq_merg", label: "Tríceps Mergulho Máquina (Hammer Strength / Panatta / Hoist)", yt: "triceps maquina mergulho sentado execucao" },
+          { id: "tri_polia_uni", label: "Tríceps Unilateral na Polia Alta (Life Fitness / Impulse)", yt: "triceps unilateral polia alta execucao" }
         ],
         optionsStd: [
           { id: "tri_testa_w", label: "Tríceps Testa c/ Barra W", yt: "triceps testa barra w execucao" },
           { id: "tri_testa_polia", label: "Tríceps Testa na Polia (Life Fitness / Impulse)", yt: "triceps testa na polia execucao" },
-          { id: "tri_testa_halt", label: "Tríceps Testa c/ Halteres", yt: "triceps testa com halteres pegada neutra" }
+          { id: "tri_testa_halt", label: "Tríceps Testa c/ Halteres", yt: "triceps testa com halteres pegada neutra" },
+          { id: "tri_franc_polia", label: "Tríceps Francês na Polia c/ Corda (Life Fitness / Cybex)", yt: "triceps frances polia corda execucao" },
+          { id: "tri_maq_merg", label: "Tríceps Mergulho Máquina (Hammer Strength / Panatta / Hoist)", yt: "triceps maquina mergulho sentado execucao" },
+          { id: "tri_polia_uni", label: "Tríceps Unilateral na Polia Alta (Life Fitness / Impulse)", yt: "triceps unilateral polia alta execucao" }
         ]
       },
       {
@@ -268,11 +274,15 @@ export const WORKOUT_DB = {
         optionsSafe: [
           { id: "cor_birddog", label: "Bird-Dog (Perdigueiro Isométrico - McGill)", yt: "bird dog exercise mcgill execucao perdigueiro" },
           { id: "cor_sideplank", label: "Prancha Lateral Isométrica (McGill)", yt: "prancha lateral abdominal execucao correta" },
-          { id: "cor_deadbug", label: "Dead Bug Controlado", yt: "dead bug abdominal execucao correta" }
+          { id: "cor_deadbug", label: "Dead Bug Controlado", yt: "dead bug abdominal execucao correta" },
+          { id: "cor_abd_maq", label: "Abdominal Máquina Lombar Apoiada (Hoist ROC-IT / Cybex)", yt: "abdominal maquina sentado execucao" },
+          { id: "cor_infra_par", label: "Elevação de Joelhos na Paralela (Apoio Lombar)", yt: "elevacao de joelhos paralela abdominal" }
         ],
         optionsStd: [
           { id: "cor_roda", label: "Roda Abdominal (Ab Wheel)", yt: "roda abdominal execucao correta" },
-          { id: "cor_prancha", label: "Prancha Ventral Isométrica", yt: "prancha abdominal ventral execucao correta" }
+          { id: "cor_prancha", label: "Prancha Ventral Isométrica", yt: "prancha abdominal ventral execucao correta" },
+          { id: "cor_abd_maq", label: "Abdominal Máquina Lombar Apoiada (Hoist ROC-IT / Cybex)", yt: "abdominal maquina sentado execucao" },
+          { id: "cor_infra_par", label: "Elevação de Joelhos na Paralela (Apoio Lombar)", yt: "elevacao de joelhos paralela abdominal" }
         ]
       }
     ]
@@ -395,12 +405,16 @@ export const WORKOUT_DB = {
         optionsSafe: [
           { id: "qui_bic_inc", label: "Rosca Inclinada Sentado c/ Halteres", yt: "rosca inclinada com halteres execucao" },
           { id: "qui_bic_scott_m", label: "Rosca Scott Máquina (Panatta / Hoist / Life Fitness)", yt: "rosca scott maquina execucao correta" },
-          { id: "qui_bic_scott_w", label: "Rosca Scott Livre c/ Barra W", yt: "rosca scott barra w execucao correta" }
+          { id: "qui_bic_scott_w", label: "Rosca Scott Livre c/ Barra W", yt: "rosca scott barra w execucao correta" },
+          { id: "qui_bic_bay", label: "Rosca Bayesiana na Polia Baixa (Life Fitness / Cybex)", yt: "rosca bayesiana polia baixa biceps" },
+          { id: "qui_bic_corda", label: "Rosca Martelo na Polia c/ Corda (Life Fitness / Impulse)", yt: "rosca martelo polia corda execucao" }
         ],
         optionsStd: [
           { id: "qui_bic_inc", label: "Rosca Inclinada c/ Halteres", yt: "rosca inclinada com halteres execucao" },
           { id: "qui_bic_scott_m", label: "Rosca Scott Máquina (Panatta / Hoist / Life Fitness)", yt: "rosca scott maquina execucao correta" },
-          { id: "qui_bic_scott_w", label: "Rosca Scott Barra W", yt: "rosca scott barra w execucao correta" }
+          { id: "qui_bic_scott_w", label: "Rosca Scott Barra W", yt: "rosca scott barra w execucao correta" },
+          { id: "qui_bic_bay", label: "Rosca Bayesiana na Polia Baixa (Life Fitness / Cybex)", yt: "rosca bayesiana polia baixa biceps" },
+          { id: "qui_bic_corda", label: "Rosca Martelo na Polia c/ Corda (Life Fitness / Impulse)", yt: "rosca martelo polia corda execucao" }
         ]
       },
       {
@@ -537,11 +551,15 @@ export const WORKOUT_DB = {
         obs: "Protege a coluna contra forças rotacionais em disputas de corpo e chutes.",
         optionsSafe: [
           { id: "sex_pal_pe", label: "Pallof Press Polia Média em Pé (Life Fitness / Cybex / Impulse)", yt: "pallof press polia execucao correta" },
-          { id: "sex_pal_ajo", label: "Pallof Press Semi-Ajoelhado (Life Fitness / Cybex)", yt: "half kneeling pallof press semi ajoelhado" }
+          { id: "sex_pal_ajo", label: "Pallof Press Semi-Ajoelhado (Life Fitness / Cybex)", yt: "half kneeling pallof press semi ajoelhado" },
+          { id: "sex_woodchop", label: "Woodchopper Controlado na Polia (Life Fitness / Cybex)", yt: "woodchopper polia obliquos execucao" },
+          { id: "sex_abd_maq", label: "Abdominal Máquina Lombar Apoiada (Hoist ROC-IT / Cybex)", yt: "abdominal maquina sentado execucao" }
         ],
         optionsStd: [
           { id: "sex_pal_pe", label: "Pallof Press Polia Média em Pé (Life Fitness / Cybex / Impulse)", yt: "pallof press polia execucao correta" },
-          { id: "sex_pal_ajo", label: "Pallof Press Semi-Ajoelhado (Life Fitness / Cybex)", yt: "half kneeling pallof press semi ajoelhado" }
+          { id: "sex_pal_ajo", label: "Pallof Press Semi-Ajoelhado (Life Fitness / Cybex)", yt: "half kneeling pallof press semi ajoelhado" },
+          { id: "sex_woodchop", label: "Woodchopper Controlado na Polia (Life Fitness / Cybex)", yt: "woodchopper polia obliquos execucao" },
+          { id: "sex_abd_maq", label: "Abdominal Máquina Lombar Apoiada (Hoist ROC-IT / Cybex)", yt: "abdominal maquina sentado execucao" }
         ]
       }
     ]
