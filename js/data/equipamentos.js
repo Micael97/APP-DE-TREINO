@@ -305,12 +305,18 @@ export function buildEquipmentSvg(type, customHeader) {
       <circle cx="118" cy="209" r="3" fill="#f43f5e"/><text x="125" y="211.5" fill="#94a3b8">Carga / Alvo</text>
       <circle cx="198" cy="209" r="3" fill="#38bdf8"/><text x="205" y="211.5" fill="#94a3b8">Postura / Eixo</text>
     </g>`;
+  const escXml = (s) => String(s ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
   const titleTxt = (customHeader || "").slice(0, 44);
-  const hdr = (fb) => `<text x="150" y="20" text-anchor="middle" fill="#f8fafc" font-size="10.4" font-weight="800">${titleTxt || fb}</text>`;
-  const badge = (txt, col) => `<rect x="14" y="26" width="${Math.min(272, txt.length * 5.9 + 18)}" height="17" rx="8.5" fill="${col || '#1e293b'}" stroke="rgba(255,255,255,0.18)" stroke-width="1"/><text x="23" y="37.5" fill="#f8fafc" font-size="8.6" font-weight="800">${txt}</text>`;
+  const hdr = (fb) => `<text x="150" y="20" text-anchor="middle" fill="#f8fafc" font-size="10.4" font-weight="800">${escXml(titleTxt || fb)}</text>`;
+  const badge = (txt, col) => `<rect x="14" y="26" width="${Math.min(272, txt.length * 5.9 + 18)}" height="17" rx="8.5" fill="${col || '#1e293b'}" stroke="rgba(255,255,255,0.18)" stroke-width="1"/><text x="23" y="37.5" fill="#f8fafc" font-size="8.6" font-weight="800">${escXml(txt)}</text>`;
   const floor = `<line x1="22" y1="173" x2="278" y2="173" stroke="#475569" stroke-width="2.5" stroke-linecap="round"/>`;
   const jt = (x, y) => `<circle cx="${x}" cy="${y}" r="3.2" fill="#f8fafc" stroke="#0f172a" stroke-width="1.4"/>`;
-  const tag = (x, y, txt, col = "#38bdf8") => `<rect x="${x}" y="${y}" width="${txt.length * 4.7 + 10}" height="13" rx="4" fill="rgba(10,14,19,0.86)" stroke="${col}" stroke-width="0.8"/><text x="${x + 5}" y="${y + 9.2}" fill="#f8fafc" font-size="7.4" font-weight="800">${txt}</text>`;
+  const tag = (x, y, txt, col = "#38bdf8") => `<rect x="${x}" y="${y}" width="${txt.length * 4.7 + 10}" height="13" rx="4" fill="rgba(10,14,19,0.86)" stroke="${col}" stroke-width="0.8"/><text x="${x + 5}" y="${y + 9.2}" fill="#f8fafc" font-size="7.4" font-weight="800">${escXml(txt)}</text>`;
 
   const S = {
     // === MOBILIDADES ===
@@ -1335,18 +1341,24 @@ export function buildEquipmentSvg(type, customHeader) {
 
 
 export function getHowToSteps(ex, activeOpt, warmupItem) {
+  const escHtml = (s) => String(s ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
   if (warmupItem) {
     return [
-      `<b>Posição Inicial:</b> ${warmupItem.phase} — organize a postura e respire fundo antes de iniciar.`,
-      `<b>Execução:</b> ${warmupItem.desc}`,
-      `<b>Ritmo & Volume:</b> Complete <b>${warmupItem.reps}</b> em ritmo fluido, sem trancos e mantendo as articulações alinhadas.`
+      `<b>Posição Inicial:</b> ${escHtml(warmupItem.phase)} — organize a postura e respire fundo antes de iniciar.`,
+      `<b>Execução:</b> ${escHtml(warmupItem.desc)}`,
+      `<b>Ritmo & Volume:</b> Complete <b>${escHtml(warmupItem.reps)}</b> em ritmo fluido, sem trancos e mantendo as articulações alinhadas.`
     ];
   }
   const obsText = activeOpt ? getVariationObs(activeOpt, ex) : (ex.obs || "Mantenha controle total na subida e descida.");
   const label = activeOpt ? activeOpt.label : ex.sheetName;
   return [
-    `<b>Aparelho Escolhido:</b> Ajuste <b>${label}</b> (banco, polia ou carga) garantindo estabilidade antes da 1ª repetição.`,
-    `<b>Como Fazer (Técnica):</b> ${obsText}`,
-    `<b>Séries, Reps & Ritmo:</b> Faça <b>${ex.reps} reps</b> (RIR ${ex.rir || "1-2"}), expirando na força (concêntrica) e controlando 2–3s no retorno (excêntrica).`
+    `<b>Aparelho Escolhido:</b> Ajuste <b>${escHtml(label)}</b> (banco, polia ou carga) garantindo estabilidade antes da 1ª repetição.`,
+    `<b>Como Fazer (Técnica):</b> ${escHtml(obsText)}`,
+    `<b>Séries, Reps & Ritmo:</b> Faça <b>${escHtml(ex.reps)} reps</b> (RIR ${escHtml(ex.rir || "1-2")}), expirando na força (concêntrica) e controlando 2–3s no retorno (excêntrica).`
   ];
 }

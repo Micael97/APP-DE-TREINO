@@ -10,7 +10,7 @@ export const WORKOUT_DB = {
         cat: "Mobilidade (10 min)",
         muscleGroup: "Coluna Torácica & Escápulas",
         sheetName: "Extensão Torácica no Rolo + Rotações 4 Apoios + Dislocamento Ombro",
-        sets: 2, reps: "10-12", rest: 30, rir: "-",
+        sets: 3, reps: "10-12", rest: 30, rir: "-",
         obs: "Preparação escapular e torácica; poupa pernas e lombar.",
         optionsSafe: [
           { id: "rolo", label: "Extensão Torácica no Rolo (Foam Roller)", yt: "extensao toracica rolo foam roller" },
@@ -166,7 +166,7 @@ export const WORKOUT_DB = {
         cat: "Mobilidade (15 min)",
         muscleGroup: "Quadril, Tornozelo & Glúteo Médio",
         sheetName: "Dorsiflexão Tornozelo + 90/90 Quadril + Glúteo Médio (Mini-band)",
-        sets: 2, reps: "10-12", rest: 30, rir: "-",
+        sets: 3, reps: "10-12", rest: 30, rir: "-",
         obs: "Soltar quadril e tornozelo para agachar sem compensar na lombar.",
         optionsSafe: [
           { id: "mob_torn", label: "Dorsiflexão de Tornozelo na Parede/Banco", yt: "mobilidade dorsiflexao tornozelo parede" },
@@ -297,7 +297,7 @@ export const WORKOUT_DB = {
         cat: "Priming Jogo (15 min)",
         muscleGroup: "Iliopsoas, Adutores & Escápulas",
         sheetName: "Alongamento Dinâmico Psoas + Cossack Squats Assistido + Escápulas",
-        sets: 2, reps: "8-10", rest: 30, rir: "-",
+        sets: 3, reps: "8-10", rest: 30, rir: "-",
         obs: "Descomprime o psoas e solta adutores para o jogo das 22h.",
         optionsSafe: [
           { id: "qui_psoas", label: "Mobilidade Dinâmica de Iliopsoas", yt: "alongamento dinamico iliopsoas mobilidade quadril" },
@@ -445,7 +445,7 @@ export const WORKOUT_DB = {
         cat: "Recuperação (15 min)",
         muscleGroup: "Fáscia, Quadril & Tornozelo",
         sheetName: "Liberação Miofascial + Mobilidade Tornozelo + World's Greatest Stretch",
-        sets: 2, reps: "8-10", rest: 30, rir: "-",
+        sets: 3, reps: "8-10", rest: 30, rir: "-",
         obs: "Aliviar tensão residual nas pernas e pelve após o jogo noturno.",
         optionsSafe: [
           { id: "sex_lib_mio", label: "Liberação Miofascial no Rolo", yt: "liberacao miofascial rolo quadriceps gluteo" },

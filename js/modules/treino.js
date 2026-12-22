@@ -400,6 +400,7 @@ export function saveExerciseNoteField(exId, field, value) {
   cur[field] = String(value || "");
   cur.updatedAt = new Date().toISOString();
   appState.exerciseNotes[k] = cur;
+  clearDeletedKey("sessions", getSessionKey(appState.currentWeek, appState.currentDay));
   saveState(true);
   const badge = document.getElementById(`obsSaved_${exId}`);
   if (badge) {

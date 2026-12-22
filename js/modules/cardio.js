@@ -1,5 +1,5 @@
 // Módulo dedicado ao registro de Cardio Pós-Treino (com recolhimento automático ao concluir)
-import { appState, saveState, getPriorWeeksChronological, escapeHtml } from "../state.js";
+import { appState, saveState, clearDeletedKey, getPriorWeeksChronological, escapeHtml } from "../state.js";
 
 export const CARDIO_MACHINES = [
   { id: "bike_horizontal", label: "Bicicleta Horizontal (Reclinada)" },
@@ -219,6 +219,7 @@ export function saveCardioField(field, value) {
   cur[field] = String(value || "");
   cur.updatedAt = new Date().toISOString();
   appState.cardioLogs[k] = cur;
+  clearDeletedKey("sessions", k);
   saveState(true);
   const badge = document.getElementById("cardioSavedBadge");
   if (badge) {
@@ -237,6 +238,7 @@ export function setCardioStress(val) {
   cur.stress = Number(cur.stress) === val ? "" : String(val);
   cur.updatedAt = new Date().toISOString();
   appState.cardioLogs[k] = cur;
+  clearDeletedKey("sessions", k);
   saveState(true);
   const row = document.getElementById("cardioStressRow");
   if (row) {
@@ -265,6 +267,7 @@ export function toggleCardioDone(onAfterToggle) {
   }
   cur.updatedAt = new Date().toISOString();
   appState.cardioLogs[k] = cur;
+  clearDeletedKey("sessions", k);
   saveState(true);
   if (typeof onAfterToggle === "function") onAfterToggle(cur.done);
 }

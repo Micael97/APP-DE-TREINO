@@ -18,6 +18,7 @@ import {
   getLogKey,
   migrateLegacyWeeksByDate,
   normalizeAppState,
+  clearDeletedKey,
   copyTextToClipboard,
   saveState,
   showToast
@@ -287,6 +288,37 @@ function mergeArrayByKey(remoteArr, localArr, keyFn, deletedBucket = {}, preferL
   return Array.from(map.values()).map(v => v.item);
 }
 
+function mergeTimestampedMap(remoteMap, localMap, getDeletedTs, preferLocalOnTie = false) {
+  const out = {};
+  const keys = new Set([
+    ...Object.keys(remoteMap || {}),
+    ...Object.keys(localMap || {})
+  ]);
+  keys.forEach(k => {
+    const delTs = String((typeof getDeletedTs === "function" ? getDeletedTs(k) : "") || "");
+    const r = remoteMap ? remoteMap[k] : null;
+    const l = localMap ? localMap[k] : null;
+    const rValid = r && (!delTs || getItemTimestamp(r) > delTs) ? r : null;
+    const lValid = l && (!delTs || getItemTimestamp(l) > delTs) ? l : null;
+    if (rValid && !lValid) { out[k] = Object.assign({}, rValid); return; }
+    if (lValid && !rValid) { out[k] = Object.assign({}, lValid); return; }
+    if (!rValid && !lValid) return;
+
+    const rTs = getItemTimestamp(rValid);
+    const lTs = getItemTimestamp(lValid);
+    if (lTs && rTs && lTs !== rTs) {
+      out[k] = lTs > rTs ? Object.assign({}, lValid) : Object.assign({}, rValid);
+    } else if (lTs && !rTs) {
+      out[k] = Object.assign({}, lValid);
+    } else if (rTs && !lTs) {
+      out[k] = Object.assign({}, rValid);
+    } else {
+      out[k] = preferLocalOnTie ? Object.assign({}, lValid) : Object.assign({}, rValid);
+    }
+  });
+  return out;
+}
+
 export function scheduleBackgroundBackup() {
   pendingCloudBackup = true;
   if (!cloudSyncReady) return;
@@ -333,29 +365,24 @@ export async function autoSyncFromSheetsOnLoad() {
         appState.gameWarmupDone = preferLocalOnTie
           ? Object.assign({}, data.state.gameWarmupDone || {}, appState.gameWarmupDone || {})
           : Object.assign({}, appState.gameWarmupDone || {}, data.state.gameWarmupDone || {});
-        if (data.state.exerciseNotes && typeof data.state.exerciseNotes === "object") {
-          appState.exerciseNotes = Object.assign({}, data.state.exerciseNotes, appState.exerciseNotes || {});
-          Object.keys(data.state.exerciseNotes).forEach(nk => {
-            const rn = data.state.exerciseNotes[nk];
-            const ln = appState.exerciseNotes[nk];
-            if (rn && (!ln || (rn.updatedAt && (!ln.updatedAt || rn.updatedAt > ln.updatedAt)))) {
-              appState.exerciseNotes[nk] = rn;
-            }
-          });
+        if ((data.state.exerciseNotes && typeof data.state.exerciseNotes === "object") || (appState.exerciseNotes && Object.keys(appState.exerciseNotes).length > 0)) {
+          appState.exerciseNotes = mergeTimestampedMap(
+            data.state.exerciseNotes || {},
+            appState.exerciseNotes || {},
+            nk => {
+              const m = nk.match(/^(w\d+_(?:seg|ter|qui|sex))_/);
+              return m ? mergedDel.sessions[m[1]] : "";
+            },
+            preferLocalOnTie
+          );
         }
-        if (data.state.cardioLogs && typeof data.state.cardioLogs === "object") {
-          appState.cardioLogs = Object.assign({}, data.state.cardioLogs, appState.cardioLogs || {});
-          Object.keys(data.state.cardioLogs).forEach(ck => {
-            if (mergedDel.sessions[ck] && getItemTimestamp(data.state.cardioLogs[ck]) <= mergedDel.sessions[ck]) {
-              delete appState.cardioLogs[ck];
-              return;
-            }
-            const rc = data.state.cardioLogs[ck];
-            const lc = appState.cardioLogs[ck];
-            if (rc && (!lc || (rc.updatedAt && (!lc.updatedAt || rc.updatedAt > lc.updatedAt)))) {
-              appState.cardioLogs[ck] = rc;
-            }
-          });
+        if ((data.state.cardioLogs && typeof data.state.cardioLogs === "object") || (appState.cardioLogs && Object.keys(appState.cardioLogs).length > 0)) {
+          appState.cardioLogs = mergeTimestampedMap(
+            data.state.cardioLogs || {},
+            appState.cardioLogs || {},
+            ck => mergedDel.sessions[ck],
+            preferLocalOnTie
+          );
         }
         if (data.state.fatigue) {
           Object.keys(data.state.fatigue).forEach(k => {
@@ -827,6 +854,8 @@ export async function syncToSheets() {
   sess.finished = true;
   sess.finishedAt = nowIso;
   sess.updatedAt = nowIso;
+  clearDeletedKey("sessions", getSessionKey(appState.currentWeek, appState.currentDay));
+  appState.stateUpdatedAt = nowIso;
 
   saveState(false);
   renderAll();

@@ -244,6 +244,7 @@ export function renderMuscleModalContent(profile, pillsHtml) {
   unmountMuscle3D();
   currentModalProfile = profile;
   const body = document.getElementById("muscleModalBody");
+  if (!body) return;
   const modeTabsHtml = `
     <div class="modal-mode-tabs">
       <button type="button" class="modal-mode-tab" onclick="switchMuscleModalMode('howto')">🏋️ Equipamento & Como Fazer</button>
@@ -746,7 +747,7 @@ export function openMuscleModalForEx(exId, mode, forcedOptId) {
   currentModalContext = { type: "ex", id: exId, optId: activeOpt ? activeOpt.id : null };
 
   const pillsHtml = `<div class="anat-pills">${exList.map(item => `
-    <button type="button" class="anat-pill-btn ${item.id === ex.id ? "active" : ""}" onclick="openMuscleModalForEx('${item.id}', '${activeMode}')">${item.sheetName.split("(")[0].trim().slice(0, 26)}</button>
+    <button type="button" class="anat-pill-btn ${item.id === ex.id ? "active" : ""}" onclick="openMuscleModalForEx('${item.id}', '${activeMode}')">${escapeHtml(item.sheetName.split("(")[0].trim().slice(0, 26))}</button>
   `).join("")}</div>`;
 
   const varPickerHtml = allOpts.length > 1 ? `
@@ -754,7 +755,7 @@ export function openMuscleModalForEx(exId, mode, forcedOptId) {
       <span class="modal-var-label">❚█══█❚ Escolha o Aparelho / Variação (${allOpts.length} opções — muda a imagem e o passo a passo):</span>
       <div class="modal-var-pills">
         ${allOpts.map(o => `
-          <button type="button" class="modal-var-btn ${activeOpt && o.id === activeOpt.id ? "active" : ""}" onclick="selectVariationInsideModal('${ex.id}', '${o.id}')">${o.label}</button>
+          <button type="button" class="modal-var-btn ${activeOpt && o.id === activeOpt.id ? "active" : ""}" onclick="selectVariationInsideModal('${ex.id}', '${o.id}')">${escapeHtml(o.label)}</button>
         `).join("")}
       </div>
     </div>` : "";
@@ -836,7 +837,7 @@ export function openMuscleModalForDay(mode) {
   const pillsHtml = `<div class="anat-pills">
     <button type="button" class="anat-pill-btn active" onclick="openMuscleModalForDay('anatomy')">🧍 Visão Geral</button>
     ${exList.map(item => `
-      <button type="button" class="anat-pill-btn" onclick="openMuscleModalForEx('${item.id}', 'anatomy')">${item.sheetName.split("(")[0].trim().slice(0, 24)}</button>
+      <button type="button" class="anat-pill-btn" onclick="openMuscleModalForEx('${item.id}', 'anatomy')">${escapeHtml(item.sheetName.split("(")[0].trim().slice(0, 24))}</button>
     `).join("")}
   </div>`;
 

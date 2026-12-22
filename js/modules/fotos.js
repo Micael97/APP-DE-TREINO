@@ -190,6 +190,7 @@ export function loadExercisePhotoDb() {
         }
       } catch (_) {}
     }
+    _photoDbPromise = null;
     return [];
   })();
   return _photoDbPromise;
