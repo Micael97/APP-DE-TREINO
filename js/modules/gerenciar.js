@@ -138,5 +138,25 @@ export function renderSheetsManager() {
     });
     sessListEl.innerHTML = rows.length ? rows.join("") : `<div style="font-size:0.75rem;color:var(--muted);padding:6px 0;">Nenhum treino registrado ainda.</div>`;
   }
+
+  const diagEl = document.getElementById("storageDiagBox");
+  if (diagEl) {
+    let kbUsed = "0";
+    try {
+      const raw = JSON.stringify(appState);
+      kbUsed = (new Blob([raw]).size / 1024).toFixed(1);
+    } catch (_) {}
+    const finSessions = Object.values(appState.sessions || {}).filter(s => s && s.finished).length;
+    const cardioCount = Object.values(appState.cardioLogs || {}).filter(c => c && (c.done || c.minutes || c.stress)).length;
+    const bodyCount = (appState.bodyMetrics || []).length;
+    const fatCount = (appState.fatigueHistory || []).length;
+    diagEl.innerHTML = `
+      <span class="gwp-meta-chip">✅ ${finSessions} treinos</span>
+      <span class="gwp-meta-chip">🏃 ${cardioCount} cardios</span>
+      <span class="gwp-meta-chip">🔋 ${fatCount} fadigas</span>
+      <span class="gwp-meta-chip">📏 ${bodyCount} medidas</span>
+      <span class="gwp-meta-chip">💾 ${kbUsed} KB local</span>
+    `;
+  }
 }
 

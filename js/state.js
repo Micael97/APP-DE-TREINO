@@ -78,6 +78,22 @@ export function getFatigueKey(week, dayKey) {
 }
 
 
+export function getLatestBodyWeight() {
+  const metrics = Array.isArray(appState.bodyMetrics) ? appState.bodyMetrics : [];
+  if (metrics.length > 0) {
+    const sorted = [...metrics].sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")));
+    const w = parseNum(sorted[0]?.weight);
+    if (w > 0) return w;
+  }
+  const fatList = Array.isArray(appState.fatigueHistory) ? appState.fatigueHistory : [];
+  for (const item of fatList) {
+    const w = parseNum(item?.weight);
+    if (w > 0) return w;
+  }
+  return 86;
+}
+
+
 export function ensureFatigueObj(week, dayKey) {
   if (!appState.fatigue) appState.fatigue = {};
   const fk = getFatigueKey(week, dayKey || appState.fatigueContextDay || "seg");
@@ -86,7 +102,7 @@ export function ensureFatigueObj(week, dayKey) {
       gameStatus: "", gameMin: 60, gameRpe: "",
       hooperSleep: 2, hooperFatigue: 2, hooperStress: 2, hooperDoms: 2,
       sleep: "", bulgaro: "Estável", tendon: "", tendon24h: "Não",
-      redFlag: false, weight: 86, savedDate: ""
+      redFlag: false, weight: getLatestBodyWeight(), savedDate: "", savedAt: ""
     };
   }
   const obj = appState.fatigue[fk];

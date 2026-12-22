@@ -18,11 +18,19 @@ import {
   getEffectiveExerciseConfig,
   getLogKey,
   getPriorWeeksChronological,
+  getLatestBodyWeight,
   parseNum,
   parseRepsNumber,
   escapeHtml
 } from "../state.js";
-import { isGameFatigueCheckRequired, renderHooperScale, updateDiagnosticBanner, renderFatigueHistory } from "./fadiga.js";
+import {
+  isGameFatigueCheckRequired,
+  renderHooperScale,
+  renderQuickNumericScale,
+  renderWeeklyGameLoadSummary,
+  updateDiagnosticBanner,
+  renderFatigueHistory
+} from "./fadiga.js";
 import { startInlineTimer, updateAlarmOptionButtons, refreshActiveTimerUIIfRunning } from "./notificacoes.js";
 import { renderCalendarModal } from "./calendario.js";
 import { scheduleBackgroundBackup } from "./sync.js";
@@ -780,7 +788,9 @@ export function renderAll() {
   renderHooperScale("hooperFatigueRow", "hooperFatigue", f.hooperFatigue);
   renderHooperScale("hooperStressRow", "hooperStress", f.hooperStress);
   renderHooperScale("hooperDomsRow", "hooperDoms", f.hooperDoms);
-  const hTotal = (Number(f.hooperSleep)||0) + (Number(f.hooperFatigue)||0) + (Number(f.hooperStress)||0) + (Number(f.hooperDoms)||0);
+  renderQuickNumericScale("fatGameRpeRow", "gameRpe", 1, 10, f.gameRpe, 7, 9);
+  renderQuickNumericScale("fatTendonRow", "tendon", 0, 10, f.tendon, 4, 6);
+  const hTotal = (Number(f.hooperSleep) || 0) + (Number(f.hooperFatigue) || 0) + (Number(f.hooperStress) || 0) + (Number(f.hooperDoms) || 0);
   const hBadge = document.getElementById("hooperTotalBadge");
   if (hBadge) hBadge.textContent = `Hooper: ${hTotal} / 28`;
 
@@ -797,8 +807,9 @@ export function renderAll() {
   const fRF = document.getElementById("fatRedFlag");
   if (fRF) fRF.checked = !!f.redFlag;
   const fWeight = document.getElementById("fatWeight");
-  if (fWeight) fWeight.value = f.weight !== undefined ? f.weight : 86;
+  if (fWeight) fWeight.value = (f.weight !== undefined && f.weight !== "") ? f.weight : getLatestBodyWeight();
 
+  renderWeeklyGameLoadSummary();
   updateDiagnosticBanner();
   renderFatigueHistory();
   updateAlarmOptionButtons();

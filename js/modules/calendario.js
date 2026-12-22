@@ -15,7 +15,8 @@ import {
 } from "../state.js";
 import { renderAll, setWeek } from "./treino.js";
 import { isGameFatigueCheckRequired } from "./fadiga.js";
-import { renderGameWarmup } from "./aquecimento.js";
+import { calcDayMetrics } from "./desempenho.js";
+import { getCardioEntry, getCardioMachineLabel } from "./cardio.js";
 import { switchTab } from "../app.js";
 
 const nowInit = new Date();
@@ -63,6 +64,17 @@ export function getFinishedDatesSet() {
 }
 
 
+function getCardioDatesSet() {
+  const set = new Set();
+  Object.entries(appState.sessions || {}).forEach(([sKey, s]) => {
+    if (!s || !s.date) return;
+    const c = appState.cardioLogs && appState.cardioLogs[sKey];
+    if (c && (c.done || Number(c.minutes) > 0)) set.add(s.date);
+  });
+  return set;
+}
+
+
 export function goToCurrentCalendarWeek() {
   const now = new Date();
   calViewYear = now.getFullYear();
@@ -97,6 +109,7 @@ export function renderCalendarModal() {
   const daysInMonth = new Date(calViewYear, calViewMonth + 1, 0).getDate();
   const todayIso = getTodayIso();
   const finishedDates = getFinishedDatesSet();
+  const cardioDates = getCardioDatesSet();
 
   for (let i = 0; i < firstDow; i++) {
     const emptyEl = document.createElement("div");
@@ -109,6 +122,7 @@ export function renderCalendarModal() {
     const dow = new Date(calViewYear, calViewMonth, d).getDay();
     const info = getScheduleInfoForDow(dow);
     const isFinished = finishedDates.has(iso);
+    const hasCardio = cardioDates.has(iso);
 
     const cell = document.createElement("button");
     cell.type = "button";
@@ -118,7 +132,7 @@ export function renderCalendarModal() {
     if (info.type === "game") cell.classList.add("has-game");
     if (info.type === "both") cell.classList.add("has-both");
 
-    cell.innerHTML = `<span class="cal-day-num">${d}</span><span class="cal-tags">${info.icon}${isFinished ? "✅" : ""}</span>`;
+    cell.innerHTML = `<span class="cal-day-num">${d}</span><span class="cal-tags">${info.icon}${isFinished ? "✅" : ""}${hasCardio ? "🏃" : ""}</span>`;
     cell.onclick = () => selectCalendarDate(iso, dow, isFinished);
     grid.appendChild(cell);
   }
@@ -129,6 +143,36 @@ export function selectCalendarDate(iso, dow, isFinished) {
   const info = getScheduleInfoForDow(dow);
   const box = document.getElementById("calSelectedInfo");
   if (!box) return;
+
+  const isoW = getIsoWeekFromIsoStr(iso);
+  const summaryLines = [];
+
+  if (info.dayKey) {
+    const sess = appState.sessions && appState.sessions[`w${isoW}_${info.dayKey}`];
+    const m = calcDayMetrics(isoW, info.dayKey, "all");
+    if ((sess && sess.date === iso) || m.setsDone > 0) {
+      const parts = [];
+      if (m.setsDone > 0) parts.push(`${m.setsDone} séries`);
+      if (m.maxWeight > 0) parts.push(`Máx ${m.maxWeight}kg`);
+      if (sess && sess.durationMin) parts.push(`${sess.durationMin} min`);
+      if (parts.length) summaryLines.push(`🏋️ <b>Treino S${isoW}:</b> ${parts.join(" • ")}`);
+    }
+    const cardio = getCardioEntry(isoW, info.dayKey);
+    if (cardio && (cardio.done || Number(cardio.minutes) > 0)) {
+      const mach = getCardioMachineLabel(cardio.machine).split("(")[0].trim();
+      summaryLines.push(`🏃 <b>Cardio:</b> ${mach}${cardio.minutes ? ` • ${cardio.minutes} min` : ""}${cardio.stress ? ` • Estresse ${cardio.stress}/10` : ""}`);
+    }
+  }
+
+  const fatRec = (appState.fatigueHistory || []).find(f => f.date === iso);
+  if (fatRec) {
+    summaryLines.push(`🔋 <b>Fadiga:</b> ${fatRec.gameStatus}${fatRec.srpe ? ` • sRPE ${fatRec.srpe} UA` : ""}${fatRec.hooper ? ` • Hooper ${fatRec.hooper}/28` : ""}`);
+  }
+
+  const bodyRec = (appState.bodyMetrics || []).find(b => b.date === iso);
+  if (bodyRec) {
+    summaryLines.push(`📏 <b>Medição Corporal:</b> ${bodyRec.weight} kg${bodyRec.waist ? ` • Cintura ${bodyRec.waist} cm` : ""}`);
+  }
 
   let actionsHtml = "";
   if (info.dayKey) {
@@ -141,8 +185,9 @@ export function selectCalendarDate(iso, dow, isFinished) {
   }
 
   box.innerHTML = `
-    <div style="font-weight:800;color:#fff;margin-bottom:4px;">📅 ${formatDateBr(iso)} ${isFinished ? '• <span style="color:#34d399;">✅ Dia Finalizado</span>' : ''}</div>
+    <div style="font-weight:800;color:#fff;margin-bottom:4px;">📅 ${formatDateBr(iso)} ${isFinished ? '• <span style="color:#34d399;">✅ Dia Finalizado</span>' : ""}</div>
     <div style="color:#cbd5e1;">${info.label}</div>
+    ${summaryLines.length ? `<div style="margin-top:6px; font-size:0.72rem; color:#bae6fd; display:flex; flex-direction:column; gap:3px;">${summaryLines.map(l => `<div>${l}</div>`).join("")}</div>` : ""}
     <div>${actionsHtml}</div>
   `;
 }

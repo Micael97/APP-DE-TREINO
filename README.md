@@ -24,7 +24,8 @@ Projeto particionado com **ES Modules nativos** (`<script type="module">`), pron
 - `js/modules/cardio.js` — Registro de cardio pós-treino, presets por dia e recolhimento automático ao concluir.
 - `js/modules/fadiga.js` — Índice de Hooper, fadiga pós-jogo e banner de prontidão.
 - `js/modules/corpo.js` — Aba de dados corporais (peso, IMC, cintura/estatura, massa magra).
-- `js/modules/desempenho.js` — Gráficos SVG, métricas por grupo muscular e exclusão de histórico.
+- `js/modules/desempenho.js` — Gráficos SVG, métricas por grupo muscular, cardio, PRs e exclusão de histórico.
+- `js/modules/avaliacao.js` — Avaliação Inteligente do Desempenho (Score 0–100, 5 pilares, pontos fortes e plano de ação).
 - `js/modules/aquecimento.js` — Tela de aquecimento com recolhimento automático de etapas concluídas.
 - `js/modules/anatomia.js` — Modal de anatomia, animação 60fps e guia de execução.
 - `js/modules/calendario.js` — Modal de calendário semanal/mensal.

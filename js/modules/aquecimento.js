@@ -66,11 +66,34 @@ export function resetGameWarmupChecks() {
   showToast("↺ Checklist reiniciado!");
 }
 
+export function startNextWarmupStep() {
+  const fKey = appState.gameWarmupFilter || "qui22";
+  const proto = GAME_WARMUP_DB[fKey];
+  if (!proto) return;
+  const nextItem = proto.items.find(it => !appState.gameWarmupDone[getWarmupItemKey(fKey, it.id)]);
+  if (!nextItem) {
+    showToast("✅ Todas as etapas deste protocolo já foram concluídas!");
+    return;
+  }
+  const timerBtn = document.getElementById("warmTimerBtn-" + nextItem.id);
+  if (timerBtn) {
+    const card = timerBtn.closest(".ex-card");
+    if (card) card.scrollIntoView({ behavior: "smooth", block: "center" });
+  }
+  startInlineTimer("warmTimerBtn-" + nextItem.id, nextItem.durationSec || 45);
+  showToast(`▶ Iniciado: ${nextItem.name} (${nextItem.durationSec}s)`);
+}
+
 export function renderGameWarmup() {
   const fKey = appState.gameWarmupFilter || "qui22";
+  const todayDow = new Date().getDay();
   ["qui22", "dom", "pos"].forEach(k => {
     const p = document.getElementById("gamePill-" + k);
-    if (p) p.classList.toggle("active", k === fKey);
+    if (p) {
+      p.classList.toggle("active", k === fKey);
+      const isTodayGame = (k === "qui22" && todayDow === 4) || (k === "dom" && todayDow === 0);
+      p.classList.toggle("today-game-pill", isTodayGame);
+    }
   });
   const proto = GAME_WARMUP_DB[fKey];
   if (!proto) return;
@@ -81,14 +104,26 @@ export function renderGameWarmup() {
   const doneCount = doneKeys.length;
   const allExpanded = doneCount > 0 && doneKeys.every(k => expandedDoneWarmupKeys.has(k));
 
+  const remainingSec = proto.items
+    .filter(it => !appState.gameWarmupDone[getWarmupItemKey(fKey, it.id)])
+    .reduce((acc, it) => acc + (Number(it.durationSec) || 45), 0);
+  const remLabel = remainingSec === 0
+    ? "Tudo concluído!"
+    : (remainingSec >= 60 ? `⏱️ Restam ~${Math.ceil(remainingSec / 60)} min` : `⏱️ Restam ${remainingSec}s`);
+
   const titleEl = document.getElementById("warmupTitleStatus");
   if (titleEl) {
     titleEl.textContent = doneCount === proto.items.length
       ? "✅ Protocolo Concluído!"
-      : `Progresso (S${appState.currentWeek}): ${doneCount}/${proto.items.length} concluídos`;
+      : `Progresso (S${appState.currentWeek}): ${doneCount}/${proto.items.length} • ${remLabel}`;
   }
   const subEl = document.getElementById("warmupSubStatus");
   if (subEl) subEl.textContent = proto.title;
+
+  const nextBtn = document.getElementById("warmupNextStepBtn");
+  if (nextBtn) {
+    nextBtn.classList.toggle("hidden", doneCount === proto.items.length);
+  }
 
   const listEl = document.getElementById("gameWarmupList");
   if (!listEl) return;

@@ -55,12 +55,14 @@ import {
 } from "./modules/calendario.js";
 import {
   saveBodyMeasurement,
+  editBodyMeasurement,
   deleteBodyMeasurement,
   renderBodyTab
 } from "./modules/corpo.js";
 import {
   setFatigueContextDay,
   setHooperField,
+  setFatigueQuickField,
   saveFatigueInputs,
   saveFatigueAndGoToWorkout,
   deleteFatigueHistoryItem
@@ -75,12 +77,14 @@ import {
   toggleSelectAllHistoryDates,
   confirmDeleteSelectedHistoryDates
 } from "./modules/desempenho.js";
+import { copyPerformanceEvaluation } from "./modules/avaliacao.js";
 import {
   setGameWarmupFilter,
   toggleGameWarmupItem,
   toggleCompletedWarmupCard,
   toggleAllCompletedWarmupCards,
   resetGameWarmupChecks,
+  startNextWarmupStep,
   renderGameWarmup
 } from "./modules/aquecimento.js";
 import { toggleCardMotion } from "./modules/fotos.js";
@@ -196,6 +200,7 @@ Object.assign(window, {
   closeSetModal,
   confirmDeleteSelectedHistoryDates,
   confirmResetAll,
+  copyPerformanceEvaluation,
   copyUpdatedAppsScript,
   copyWhatsappSummary,
   cycleMuscleAnimSpeed,
@@ -203,6 +208,7 @@ Object.assign(window, {
   deleteExerciseById,
   deleteFatigueHistoryItem,
   deleteSavedSession,
+  editBodyMeasurement,
   exportLocalBackupJson,
   forceCloudSyncNow,
   formatTimeInput,
@@ -244,9 +250,11 @@ Object.assign(window, {
   setCardioStress,
   setDay,
   setFatigueContextDay,
+  setFatigueQuickField,
   setGameWarmupFilter,
   setHooperField,
   setWeek,
+  startNextWarmupStep,
   stopInlineTimer,
   switchMuscleModalMode,
   switchTab,

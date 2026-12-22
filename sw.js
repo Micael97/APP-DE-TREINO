@@ -1,5 +1,5 @@
 // Service Worker do App de Treino — suporte offline na academia + cache de fotos + notificações
-const APP_CACHE = "treino-app-v2";
+const APP_CACHE = "treino-app-v3";
 const PHOTO_CACHE = "treino-photos-v1";
 
 const APP_SHELL_ASSETS = [
@@ -18,6 +18,7 @@ const APP_SHELL_ASSETS = [
   "./js/modules/treino.js",
   "./js/modules/fotos.js",
   "./js/modules/cardio.js",
+  "./js/modules/avaliacao.js",
   "./js/modules/fadiga.js",
   "./js/modules/corpo.js",
   "./js/modules/desempenho.js",

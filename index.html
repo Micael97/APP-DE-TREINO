@@ -129,10 +129,12 @@
           <div class="kpi-sub" id="bodyKpiBfSub">Informe % de gordura</div>
         </div>
       </div>
+      <div id="bodyDeltaStrip" style="margin-top:10px;"></div>
+      <div id="bodyTargetsBox" style="margin-top:10px;"></div>
     </div>
 
-    <div class="card-box">
-      <h3>➕ Registrar Medidas Corporais</h3>
+    <div class="card-box" id="bodyFormCard">
+      <h3>➕ Registrar / Editar Medidas Corporais</h3>
       <div class="set-modal-grid" style="margin:0 0 8px 0;">
         <div class="field-group" style="margin-bottom:0;">
           <label for="bodyDate">📅 Data</label>
@@ -204,6 +206,7 @@
         <div class="day-pill active" id="fatDayPill-seg" onclick="setFatigueContextDay('seg')">SEGUNDA<br><small>Pós-Jogo Domingo</small></div>
         <div class="day-pill" id="fatDayPill-sex" onclick="setFatigueContextDay('sex')">SEXTA<br><small>Pós-Jogo Quinta 22h</small></div>
       </div>
+      <div id="weeklyGameLoadSummary" class="gwp-meta-chips" style="margin-bottom:10px;"></div>
 
       <div class="field-group">
         <label for="fatGameStatus">1. Status do Futebol Society (Obrigatório) *</label>
@@ -229,6 +232,7 @@
               <input type="number" inputmode="numeric" id="fatGameRpe" min="1" max="10" placeholder="Ex: 8" onchange="saveFatigueInputs()" />
             </div>
           </div>
+          <div class="scale-row scale-row-10" id="fatGameRpeRow" style="margin-top:7px;"></div>
           <div id="srpeCalcBadge" style="font-size:0.72rem; color:#6ee7b7; font-weight:800; margin-top:6px;">sRPE: -- UA</div>
         </div>
 
@@ -264,7 +268,7 @@
         <!-- TENDÃO (SILBERNAGEL 24h) & ESTABILIDADE -->
         <div style="background:rgba(15,23,42,0.55); border:1px solid var(--border); border-radius:10px; padding:10px; margin-bottom:10px;">
           <div style="font-size:0.78rem; font-weight:800; color:#93c5fd; margin-bottom:6px;">🦵 Tendões (Patelar / Aquiles / Virilha) — Modelo 24h</div>
-          <div class="set-modal-grid" style="margin:0 0 8px 0;">
+          <div class="set-modal-grid" style="margin:0 0 6px 0;">
             <div class="field-group" style="margin-bottom:0;">
               <label for="fatTendon">Dor Tendão (0 a 10)</label>
               <input type="number" inputmode="numeric" id="fatTendon" min="0" max="10" placeholder="0 a 10" onchange="saveFatigueInputs()" />
@@ -277,6 +281,7 @@
               </select>
             </div>
           </div>
+          <div class="scale-row scale-row-11" id="fatTendonRow" style="margin-bottom:8px;"></div>
           <div class="field-group" style="margin-bottom:0;">
             <label for="fatBulgaro">Estabilidade Unilateral</label>
             <select id="fatBulgaro" onchange="saveFatigueInputs()">
@@ -405,6 +410,7 @@
 
     <div class="card-box">
       <h3>💾 Backup Local no Aparelho (JSON)</h3>
+      <div id="storageDiagBox" class="gwp-meta-chips" style="margin-bottom:9px;"></div>
       <p style="font-size:0.73rem; color:var(--muted); margin-bottom:10px;">
         Salve uma cópia completa dos seus treinos, cargas, cardio, medidas e fadiga em arquivo <code>.json</code> ou restaure quando precisar.
       </p>
@@ -420,6 +426,8 @@
 
   <!-- ABA 5: DESEMPENHO -->
   <section id="tab-desempenho" class="tab-content hidden">
+    <div id="perfEvaluationCard" class="card-box eval-card"></div>
+
     <div class="card-box">
       <h3>📊 Painel de Desempenho & Evolução</h3>
       <div class="set-modal-grid" style="margin:0 0 10px 0;">
@@ -576,7 +584,8 @@
         <div style="font-size:0.8rem; font-weight:800; color:#6ee7b7;" id="warmupTitleStatus">Progresso do Protocolo</div>
         <div style="font-size:0.71rem; color:#a7f3d0;" id="warmupSubStatus">Marque cada etapa concluída</div>
       </div>
-      <div style="display:flex; gap:5px; flex-shrink:0;">
+      <div style="display:flex; gap:5px; flex-shrink:0; flex-wrap:wrap;">
+        <button type="button" id="warmupNextStepBtn" class="timer-btn" style="background:rgba(0,208,132,0.18); border-color:var(--primary); color:#6ee7b7;" onclick="startNextWarmupStep()">▶ Próxima</button>
         <button type="button" class="timer-btn" onclick="openMuscleModalForWarmupProtocol()">💪 Músculos</button>
         <button type="button" class="timer-btn" onclick="resetGameWarmupChecks()">↺ Limpar</button>
       </div>
@@ -615,6 +624,7 @@
       <span>🏋🏽‍♀️ Treino (Seg/Ter/Qui/Sex)</span>
       <span>⚽ Jogo Society (Qui 22h & Dom)</span>
       <span>✅ Finalizado</span>
+      <span>🏃 Cardio</span>
     </div>
 
     <div class="cal-selected-info" id="calSelectedInfo">

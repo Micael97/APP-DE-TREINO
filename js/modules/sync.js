@@ -273,7 +273,9 @@ export async function autoSyncFromSheetsOnLoad() {
           Object.keys(data.state.fatigue).forEach(k => {
             const rf = data.state.fatigue[k];
             const lf = appState.fatigue[k];
-            if (rf && (!lf || !lf.gameStatus || (rf.gameStatus && !lf.savedAt))) {
+            const rTs = String((rf && (rf.savedAt || rf.savedDate)) || "");
+            const lTs = String((lf && (lf.savedAt || lf.savedDate)) || "");
+            if (rf && (!lf || !lf.gameStatus || (rf.gameStatus && rTs > lTs))) {
               appState.fatigue[k] = Object.assign({}, lf || {}, rf);
             }
           });
@@ -429,8 +431,11 @@ export async function confirmResetAll() {
   appState.logs = {};
   appState.sessions = {};
   appState.gameWarmupDone = {};
+  appState.exerciseNotes = {};
+  appState.cardioLogs = {};
   appState.fatigue = {};
   appState.fatigueHistory = [];
+  clearOfflineSyncPending();
   ensureFatigueObj(appState.currentWeek, appState.fatigueContextDay);
   saveState(false);
   renderAll();

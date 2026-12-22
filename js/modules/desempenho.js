@@ -21,6 +21,7 @@ import {
 import { renderAll } from "./treino.js";
 import { renderSheetsManager } from "./gerenciar.js";
 import { getCardioEntry, getCardioMachineLabel } from "./cardio.js";
+import { renderPerformanceEvaluation } from "./avaliacao.js";
 
 export function renderSvgHorizontalBars(containerId, labels, values, colors, unit = "kg") {
   const el = document.getElementById(containerId);
@@ -469,8 +470,19 @@ export function renderPerformanceTab(resetVarSelect = false) {
   const metric = metricSel ? metricSel.value : "peso";
   const isPeso = metric === "peso";
 
-  const fromDate = document.getElementById("perfDateFrom")?.value || "";
-  const toDate = document.getElementById("perfDateTo")?.value || "";
+  const fromEl = document.getElementById("perfDateFrom");
+  const toEl = document.getElementById("perfDateTo");
+  const dateFilterRow = document.getElementById("perfDateFilterRow");
+  if (dateFilterRow) dateFilterRow.classList.toggle("hidden", period === "semanal");
+  if (period === "mensal" && fromEl && toEl && !fromEl.value && !toEl.value) {
+    const nowInit = new Date();
+    const y = nowInit.getFullYear(), m = nowInit.getMonth();
+    fromEl.value = `${y}-${String(m + 1).padStart(2, "0")}-01`;
+    const lastDay = new Date(y, m + 1, 0).getDate();
+    toEl.value = `${y}-${String(m + 1).padStart(2, "0")}-${String(lastDay).padStart(2, "0")}`;
+  }
+  const fromDate = fromEl?.value || "";
+  const toDate = toEl?.value || "";
   const sel = document.getElementById("perfExSelect");
 
   const daysOrder = ["seg", "ter", "qui", "sex"];
@@ -526,7 +538,7 @@ export function renderPerformanceTab(resetVarSelect = false) {
     return true;
   };
 
-  let rowsHtml = "";
+  const historyRowsList = [];
   knownWeeks.forEach(w => {
     daysOrder.forEach(d => {
       const sess = ensureSessionObj(w, d);
@@ -556,16 +568,25 @@ export function renderPerformanceTab(resetVarSelect = false) {
         ? `<b>${m.maxWeight} kg</b>${m.avgWeight ? ` <small style="color:var(--muted);">(méd ${m.avgWeight})</small>` : ""}`
         : `<b>${m.volume.toLocaleString("pt-BR")} kg</b>`;
 
-      rowsHtml += `<tr>
-        <td><b>S${w}</b> ${dayLabels[d]}</td>
-        <td>${sess.finished ? '<span style="color:#34d399;font-weight:800;">✅ Finalizado</span>' : '<span style="color:#fde68a;">Aberto</span>'}</td>
-        <td>${formatDateBr(sess.date)}</td>
-        <td>${sess.startTime || "--:--"}${sess.endTime ? "–" + sess.endTime : ""}</td>
-        <td>${sess.durationMin ? sess.durationMin + " min" : "--"}</td>
-        <td>${metricCell}</td>
-      </tr>`;
+      historyRowsList.push({
+        sortDate: sess.date || "",
+        sortWeek: getWeekSortScore(w),
+        dayIdx: daysOrder.indexOf(d),
+        html: `<tr>
+          <td><b>S${w}</b> ${dayLabels[d]}</td>
+          <td>${sess.finished ? '<span style="color:#34d399;font-weight:800;">✅ Finalizado</span>' : '<span style="color:#fde68a;">Aberto</span>'}</td>
+          <td>${formatDateBr(sess.date)}</td>
+          <td>${sess.startTime || "--:--"}${sess.endTime ? "–" + sess.endTime : ""}</td>
+          <td>${sess.durationMin ? sess.durationMin + " min" : "--"}</td>
+          <td>${metricCell}</td>
+        </tr>`
+      });
     });
   });
+
+  // Ordena a tabela do treino mais recente para o mais antigo
+  historyRowsList.sort((a, b) => b.sortDate.localeCompare(a.sortDate) || b.sortWeek - a.sortWeek || b.dayIdx - a.dayIdx);
+  const rowsHtml = historyRowsList.map(r => r.html).join("");
 
   const periodAvgWeight = periodWeightCount > 0 ? Math.round((periodWeightSum / periodWeightCount) * 10) / 10 : 0;
 
@@ -821,10 +842,13 @@ export function renderPerformanceTab(resetVarSelect = false) {
     ""
   );
 
-  // 6) Gráfico & Resumo de Cardio Pós-Treino (4 semanas)
+  // 6) Avaliação Inteligente do Desempenho (Score 0-100 + 5 pilares + plano de ação)
+  renderPerformanceEvaluation({ windowWeeks, knownWeeks, daysOrder, period });
+
+  // 7) Gráfico & Resumo de Cardio Pós-Treino (4 semanas)
   renderCardioPerformanceSection(windowWeeks, windowLabels, daysOrder);
 
-  // 7) Recordes Pessoais (PRs & 1RM Estimado)
+  // 8) Recordes Pessoais (PRs & 1RM Estimado)
   renderPersonalRecordsSection(knownWeeks, daysOrder, selectedGroup);
 }
 
