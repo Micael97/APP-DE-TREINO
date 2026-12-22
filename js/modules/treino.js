@@ -19,6 +19,7 @@ import {
   getLogKey,
   getPriorWeeksChronological,
   getLatestBodyWeight,
+  clearDeletedKey,
   parseNum,
   parseRepsNumber,
   escapeHtml
@@ -33,7 +34,6 @@ import {
 } from "./fadiga.js";
 import { startInlineTimer, updateAlarmOptionButtons, refreshActiveTimerUIIfRunning } from "./notificacoes.js";
 import { renderCalendarModal } from "./calendario.js";
-import { scheduleBackgroundBackup } from "./sync.js";
 import { switchTab } from "../app.js";
 import { hydrateCardPhoto, syncCardMotionTimer, isCardMotionOn } from "./fotos.js";
 import { buildCardioCardElement, isCardioDone, saveCardioField, setCardioStress, toggleCardioDone as toggleCardioDoneState } from "./cardio.js";
@@ -156,10 +156,21 @@ export function formatHhMmSs(totalSec) {
 }
 
 
+export function stopWorkoutIntervalLoop() {
+  if (workoutTimerInterval !== null) {
+    clearInterval(workoutTimerInterval);
+    workoutTimerInterval = null;
+  }
+}
+
 export function startWorkoutIntervalLoop() {
-  if (workoutTimerInterval) clearInterval(workoutTimerInterval);
+  stopWorkoutIntervalLoop();
   workoutTimerInterval = setInterval(() => {
-    const sess = ensureSessionObj(appState.currentWeek, appState.currentDay);
+    const sess = appState.sessions && appState.sessions[getSessionKey(appState.currentWeek, appState.currentDay)];
+    if (!sess || !sess.timerRunning) {
+      stopWorkoutIntervalLoop();
+      return;
+    }
     const disp = document.getElementById("workoutElapsedDisplay");
     if (disp) disp.textContent = formatHhMmSs(getCurrentWorkoutElapsedSec(sess));
   }, 1000);
@@ -167,6 +178,8 @@ export function startWorkoutIntervalLoop() {
 
 
 export function ensureSessionStartedOnAction() {
+  const sKey = getSessionKey(appState.currentWeek, appState.currentDay);
+  clearDeletedKey("sessions", sKey);
   const sess = ensureSessionObj(appState.currentWeek, appState.currentDay);
   if (!sess.date) sess.date = getTodayIso();
   if (!sess.startTime) sess.startTime = getNowTimeStr();
@@ -175,10 +188,13 @@ export function ensureSessionStartedOnAction() {
     sess.timerStartedAt = Date.now();
     startWorkoutIntervalLoop();
   }
+  sess.updatedAt = new Date().toISOString();
 }
 
 
 export function toggleWorkoutTimer() {
+  const sKey = getSessionKey(appState.currentWeek, appState.currentDay);
+  clearDeletedKey("sessions", sKey);
   const sess = ensureSessionObj(appState.currentWeek, appState.currentDay);
   if (!sess.date) sess.date = getTodayIso();
   if (!sess.startTime) sess.startTime = getNowTimeStr();
@@ -186,12 +202,14 @@ export function toggleWorkoutTimer() {
     sess.elapsedSec = getCurrentWorkoutElapsedSec(sess);
     sess.timerRunning = false;
     sess.timerStartedAt = 0;
+    stopWorkoutIntervalLoop();
     if (!sess.durationMin) sess.durationMin = Math.max(1, Math.round(sess.elapsedSec / 60));
   } else {
     sess.timerRunning = true;
     sess.timerStartedAt = Date.now();
     startWorkoutIntervalLoop();
   }
+  sess.updatedAt = new Date().toISOString();
   saveState(true);
   renderAll();
 }
@@ -202,6 +220,8 @@ export function resetWorkoutTimer() {
   sess.elapsedSec = 0;
   sess.timerRunning = false;
   sess.timerStartedAt = 0;
+  sess.updatedAt = new Date().toISOString();
+  stopWorkoutIntervalLoop();
   saveState(true);
   renderAll();
 }
@@ -224,7 +244,9 @@ export function updateSessionMeta(field, val) {
     sess.elapsedSec = Number(val) * 60;
     sess.timerRunning = false;
     sess.timerStartedAt = 0;
+    stopWorkoutIntervalLoop();
   }
+  sess.updatedAt = new Date().toISOString();
   saveState(true);
   renderAll();
 }
@@ -233,6 +255,7 @@ export function updateSessionMeta(field, val) {
 export function reopenDaySession() {
   const sess = ensureSessionObj(appState.currentWeek, appState.currentDay);
   sess.finished = false;
+  sess.updatedAt = new Date().toISOString();
   saveState(true);
   renderAll();
   showToast("✏️ Dia reaberto para edição!");
@@ -269,6 +292,11 @@ export function setDay(d) {
 
 
 export function toggleLombarSafe() {
+  const readiness = computeReadinessProfile(appState.currentWeek, appState.currentDay);
+  if (readiness.forceLombarSafe && appState.lombarSafe) {
+    showToast("🚨 Red Flag Lombar ativa na aba Fadiga — Lombar Safe mantido ligado por segurança.");
+    return;
+  }
   appState.lombarSafe = !appState.lombarSafe;
   saveState(true);
   renderAll();
@@ -286,7 +314,7 @@ export function getPreviousExerciseHistory(ex, dayKey, activeOpt) {
     for (let s = 1; s <= ex.sets; s++) {
       const entry = appState.logs[getLogKey(w, dayKey, ex.id, targetOpt.id, s)];
       if (entry && entry.done && (entry.weight || entry.reps)) {
-        parts.push(`${entry.weight || 0}kg×${entry.reps || 0}`);
+        parts.push(`${escapeHtml(entry.weight || 0)}kg×${escapeHtml(entry.reps || 0)}`);
       }
     }
     if (parts.length > 0) {
@@ -306,11 +334,11 @@ export function getPreviousExerciseHistory(ex, dayKey, activeOpt) {
       for (let s = 1; s <= ex.sets; s++) {
         const entry = appState.logs[getLogKey(w, dayKey, ex.id, o.id, s)];
         if (entry && entry.done && (entry.weight || entry.reps)) {
-          parts.push(`${entry.weight || 0}kg×${entry.reps || 0}`);
+          parts.push(`${escapeHtml(entry.weight || 0)}kg×${escapeHtml(entry.reps || 0)}`);
         }
       }
       if (parts.length > 0) {
-        return `ℹ️ Sem histórico nesta variação • Última em <i>${o.label}</i> (S${w}): <b>${parts.join(" | ")}</b>`;
+        return `ℹ️ Sem histórico nesta variação • Última em <i>${escapeHtml(o.label)}</i> (S${w}): <b>${parts.join(" | ")}</b>`;
       }
     }
   }
@@ -339,14 +367,11 @@ function getExerciseNote(week, day, exId) {
   return appState.exerciseNotes[getExNoteKey(week, day, exId)] || { altVar: "", desc: "" };
 }
 
-function escapeHtmlAttr(str) {
-  return String(str || "").replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-}
-
 function buildObservationCardHtml(exId) {
   const note = getExerciseNote(appState.currentWeek, appState.currentDay, exId);
   const hasContent = Boolean((note.altVar && note.altVar.trim()) || (note.desc && note.desc.trim()));
-  const badgeId = `obsSaved_${exId}`;
+  const safeExId = escapeHtml(exId);
+  const badgeId = `obsSaved_${safeExId}`;
   return `
     <div class="gwp-obs-card ${hasContent ? "has-note" : ""}">
       <div class="gwp-obs-card-head">
@@ -356,11 +381,11 @@ function buildObservationCardHtml(exId) {
       <div class="gwp-obs-fields">
         <input type="text" class="gwp-obs-input"
           placeholder="Outra variação que fez no dia (ex: Tríceps Francês, máquina diferente...)"
-          value="${escapeHtmlAttr(note.altVar)}"
-          oninput="saveExerciseNoteField('${exId}', 'altVar', this.value)" />
+          value="${escapeHtml(note.altVar)}"
+          oninput="saveExerciseNoteField('${safeExId}', 'altVar', this.value)" />
         <textarea class="gwp-obs-textarea" rows="2"
           placeholder="Descreva como foi o exercício (carga, execução, pump, desconforto...)"
-          oninput="saveExerciseNoteField('${exId}', 'desc', this.value)">${escapeHtmlAttr(note.desc)}</textarea>
+          oninput="saveExerciseNoteField('${safeExId}', 'desc', this.value)">${escapeHtml(note.desc)}</textarea>
       </div>
     </div>
   `;
@@ -387,6 +412,12 @@ export function renderAll() {
   const hWeek = document.getElementById("headerWeekBadge");
   if (hWeek) hWeek.textContent = "S" + appState.currentWeek;
 
+  // Calcula prontidão antes de desenhar o botão Lombar Safe para refletir Red Flag imediatamente
+  const readiness = computeReadinessProfile(appState.currentWeek, appState.currentDay);
+  if (readiness.forceLombarSafe && !appState.lombarSafe) {
+    appState.lombarSafe = true;
+  }
+
   const lBtn = document.getElementById("lombarBtn");
   if (lBtn) {
     lBtn.textContent = appState.lombarSafe ? "🛡️ Lombar Safe: ON" : "⚡ Lombar Safe: OFF";
@@ -395,13 +426,13 @@ export function renderAll() {
 
   ["seg", "ter", "qui", "sex"].forEach(d => {
     const pill = document.getElementById("dayPill-" + d);
-    const dSess = ensureSessionObj(appState.currentWeek, d);
+    const dSess = appState.sessions && appState.sessions[getSessionKey(appState.currentWeek, d)];
     if (pill) {
       pill.classList.toggle("active", d === appState.currentDay);
-      pill.classList.toggle("finished-day", !!dSess.finished);
+      pill.classList.toggle("finished-day", !!(dSess && dSess.finished));
     }
     const badgeEl = document.getElementById("dayBadge-" + d);
-    if (badgeEl) badgeEl.innerHTML = dSess.finished ? `<span class="day-done-badge">✅ Finalizado</span>` : "";
+    if (badgeEl) badgeEl.innerHTML = (dSess && dSess.finished) ? `<span class="day-done-badge">✅ Finalizado</span>` : "";
   });
 
   const checkGame = isGameFatigueCheckRequired();
@@ -419,6 +450,12 @@ export function renderAll() {
   }
 
   const curSess = ensureSessionObj(appState.currentWeek, appState.currentDay);
+  if (curSess.timerRunning && !workoutTimerInterval) {
+    startWorkoutIntervalLoop();
+  } else if (!curSess.timerRunning && workoutTimerInterval) {
+    stopWorkoutIntervalLoop();
+  }
+
   const sPanel = document.getElementById("sessionPanel");
   if (sPanel) sPanel.classList.toggle("finished", !!curSess.finished);
 
@@ -460,15 +497,11 @@ export function renderAll() {
       : "☁️ Finalizar e Sincronizar Treino na Planilha";
   }
 
-  const readiness = computeReadinessProfile(appState.currentWeek, appState.currentDay);
-  if (readiness.forceLombarSafe && !appState.lombarSafe) {
-    appState.lombarSafe = true;
-  }
   const rBanner = document.getElementById("workoutReadinessBanner");
   if (rBanner) {
     if (readiness.hasRecord) {
       rBanner.className = "readiness-banner" + (readiness.level === "yellow" ? " yellow" : (readiness.level === "red" ? " red" : ""));
-      rBanner.innerHTML = `<div class="readiness-title">${readiness.label}</div><div>${readiness.reasons.join(" • ")}</div>`;
+      rBanner.innerHTML = `<div class="readiness-title">${escapeHtml(readiness.label)}</div><div>${escapeHtml(readiness.reasons.join(" • "))}</div>`;
       rBanner.classList.remove("hidden");
     } else {
       rBanner.classList.add("hidden");
@@ -523,11 +556,15 @@ export function renderAll() {
           const mobImgId = `gwpMobImg_${ex.id}_${o.id}`;
           mobPhotoTasks.push({ imgId: mobImgId, optId: o.id, label: o.label });
 
+          const safeExId = escapeHtml(ex.id);
+          const safeOptId = escapeHtml(o.id);
+          const safeOptLabel = escapeHtml(o.label);
+
           const mobDoneBarHtml = isItemComplete ? `
-            <div class="gwp-done-bar gwp-done-bar-sub" onclick="toggleCompletedCard('${mobItemKey}')" role="button" tabindex="0" aria-expanded="${!isMobItemCollapsed}">
+            <div class="gwp-done-bar gwp-done-bar-sub" onclick="toggleCompletedCard('${escapeHtml(mobItemKey)}')" role="button" tabindex="0" aria-expanded="${!isMobItemCollapsed}">
               <span class="gwp-done-bar-check">✓</span>
               <span class="gwp-done-bar-info">
-                <span class="gwp-done-bar-title">${o.label}</span>
+                <span class="gwp-done-bar-title">${safeOptLabel}</span>
                 <span class="gwp-done-bar-meta">Mobilidade ${mIdx + 1} • ${mobSetsCount}/${mobSetsCount} séries</span>
               </span>
               <span class="gwp-done-bar-toggle">${isMobItemCollapsed ? "Ver ▾" : "Ocultar ▴"}</span>
@@ -538,8 +575,8 @@ export function renderAll() {
             <div class="mob-item-box gwp-mob-card ${isItemComplete ? "mob-done" : ""} ${isMobItemCollapsed ? "gwp-card-collapsed" : ""}">
               ${mobDoneBarHtml}
               <div class="gwp-card-collapsible">
-                <div class="gwp-hero-box gwp-mob-hero ${isItemComplete ? "is-done" : ""}" onclick="openMuscleModalForEx('${ex.id}', 'howto', '${o.id}')" role="button" tabindex="0" title="Toque para ver passo a passo, 2D e 3D">
-                  <img id="${mobImgId}" class="gwp-poster-img gwp-hero-img" alt="${o.label}" loading="lazy" />
+                <div class="gwp-hero-box gwp-mob-hero ${isItemComplete ? "is-done" : ""}" onclick="openMuscleModalForEx('${safeExId}', 'howto', '${safeOptId}')" role="button" tabindex="0" title="Toque para ver passo a passo, 2D e 3D">
+                  <img id="${mobImgId}" class="gwp-poster-img gwp-hero-img" alt="${safeOptLabel}" loading="lazy" />
                   <div class="gwp-hero-grad"></div>
                   <div class="gwp-hero-top">
                     <span class="gwp-poster-idx">MOBILIDADE ${mIdx + 1}</span>
@@ -550,12 +587,12 @@ export function renderAll() {
                   </div>
                   <div class="gwp-poster-play">${isItemComplete ? "✓" : "▶"}</div>
                   <div class="gwp-hero-bottom">
-                    <div class="gwp-mob-hero-title">${o.label}</div>
+                    <div class="gwp-mob-hero-title">${safeOptLabel}</div>
                   </div>
                 </div>
                 <div class="gwp-mob-body">
                   <div class="gwp-mob-subrow">
-                    <div class="mob-item-status">${isItemComplete ? "✅ Concluída (" + mobSetsCount + "/" + mobSetsCount + ")" : "Alvo: " + ex.reps + " reps"}</div>
+                    <div class="mob-item-status">${isItemComplete ? "✅ Concluída (" + mobSetsCount + "/" + mobSetsCount + ")" : "Alvo: " + escapeHtml(ex.reps) + " reps"}</div>
                     <a class="yt-btn" href="https://www.youtube.com/results?search_query=${encodeURIComponent(o.yt)}" target="_blank" rel="noopener">▶ Vídeo</a>
                   </div>
                   <div class="mob-sets-row">${setBtnsHtml}</div>
@@ -574,13 +611,13 @@ export function renderAll() {
         card.className = "ex-card gwp-card" + (allMobDone ? " gwp-card-done" : "") + (isMobCardCollapsed ? " gwp-card-collapsed" : "");
 
         const mobBlockDoneBar = allMobDone ? `
-          <div class="gwp-done-bar" onclick="toggleCompletedCard('${mobCardKey}')" role="button" tabindex="0" aria-expanded="${!isMobCardCollapsed}">
+          <div class="gwp-done-bar" onclick="toggleCompletedCard('${escapeHtml(mobCardKey)}')" role="button" tabindex="0" aria-expanded="${!isMobCardCollapsed}">
             <span class="gwp-done-bar-check">✓</span>
             <span class="gwp-done-bar-info">
               <span class="gwp-done-bar-title">Sequência de Mobilidade</span>
-              <span class="gwp-done-bar-meta">${completedExercisesCount}/${opts.length} mobilidades concluídas • ${ex.muscleGroup}</span>
+              <span class="gwp-done-bar-meta">${completedExercisesCount}/${opts.length} mobilidades concluídas • ${escapeHtml(ex.muscleGroup)}</span>
             </span>
-            <button type="button" class="gwp-done-timer-pill" data-timer-mirror="exTimerBtn-${ex.id}" data-default-label="" onclick="event.stopPropagation(); toggleInlineTimer('exTimerBtn-${ex.id}', ${ex.rest})"></button>
+            <button type="button" class="gwp-done-timer-pill" data-timer-mirror="exTimerBtn-${escapeHtml(ex.id)}" data-default-label="" onclick="event.stopPropagation(); toggleInlineTimer('exTimerBtn-${escapeHtml(ex.id)}', ${ex.rest})"></button>
             <span class="gwp-done-bar-toggle">${isMobCardCollapsed ? "Ver ▾" : "Ocultar ▴"}</span>
           </div>
         ` : "";
@@ -593,14 +630,14 @@ export function renderAll() {
               <div class="ex-header gwp-header" style="margin-bottom:8px;">
                 <div class="gwp-header-main">
                   <div class="gwp-badges-row">
-                    <span class="ex-tag">${ex.cat}</span>
-                    <button type="button" class="ex-muscle-badge" onclick="openMuscleModalForEx('${ex.id}', 'anatomy')" title="Ver anatomia e animação">💪 ${ex.muscleGroup}</button>
+                    <span class="ex-tag">${escapeHtml(ex.cat)}</span>
+                    <button type="button" class="ex-muscle-badge" onclick="openMuscleModalForEx('${escapeHtml(ex.id)}', 'anatomy')" title="Ver anatomia e animação">💪 ${escapeHtml(ex.muscleGroup)}</button>
                   </div>
                   <div class="ex-title">Sequência de Mobilidade (${completedExercisesCount}/${opts.length} concluídas)</div>
                 </div>
-                <button type="button" class="rest-trigger-btn gwp-rest-btn" id="exTimerBtn-${ex.id}" data-default-label="⏱️ ${ex.rest}s" onclick="toggleInlineTimer('exTimerBtn-${ex.id}', ${ex.rest})">⏱️ ${ex.rest}s</button>
+                <button type="button" class="rest-trigger-btn gwp-rest-btn" id="exTimerBtn-${escapeHtml(ex.id)}" data-default-label="⏱️ ${ex.rest}s" onclick="toggleInlineTimer('exTimerBtn-${escapeHtml(ex.id)}', ${ex.rest})">⏱️ ${ex.rest}s</button>
               </div>
-              <div class="ex-obs gwp-obs">${ex.obs}</div>
+              <div class="ex-obs gwp-obs">${escapeHtml(ex.obs)}</div>
               ${buildObservationCardHtml(ex.id)}
               <div class="gwp-mob-list">${mobItemsHtml}</div>
             </div>
@@ -613,14 +650,17 @@ export function renderAll() {
       }
 
       const { activeOpt, effectiveSets, effectiveRir, adaptTags } = getEffectiveExerciseConfig(ex, appState.currentWeek, appState.currentDay, readiness);
+      const safeExId = escapeHtml(ex.id);
+      const safeActiveOptId = escapeHtml(activeOpt.id);
+      const safeActiveOptLabel = escapeHtml(activeOpt.label);
 
       const optionsHtml = opts.map(o => `
         <div class="equip-row">
-          <button type="button" class="equip-chip ${o.id === activeOpt.id ? "selected" : ""}" onclick="selectEquipment('${ex.id}', '${o.id}')">
+          <button type="button" class="equip-chip ${o.id === activeOpt.id ? "selected" : ""}" onclick="selectEquipment('${safeExId}', '${escapeHtml(o.id)}')">
             <span class="equip-radio"></span>
-            <span>${o.label}</span>
+            <span>${escapeHtml(o.label)}</span>
           </button>
-          <div style="display:flex; gap:5px; align-items:center;"><button type="button" class="ex-howto-badge" style="margin-left:0; padding:6px 8px;" onclick="openMuscleModalForEx('${ex.id}', 'howto', '${o.id}')" title="Ver imagem e como fazer">🖼️</button><a class="yt-btn" href="https://www.youtube.com/results?search_query=${encodeURIComponent(o.yt)}" target="_blank" rel="noopener">▶ Vídeo</a></div>
+          <div style="display:flex; gap:5px; align-items:center;"><button type="button" class="ex-howto-badge" style="margin-left:0; padding:6px 8px;" onclick="openMuscleModalForEx('${safeExId}', 'howto', '${escapeHtml(o.id)}')" title="Ver imagem e como fazer">🖼️</button><a class="yt-btn" href="https://www.youtube.com/results?search_query=${encodeURIComponent(o.yt)}" target="_blank" rel="noopener">▶ Vídeo</a></div>
         </div>
       `).join("");
 
@@ -633,12 +673,12 @@ export function renderAll() {
         const isNextSet = !entry.done && !firstPendingFound;
         if (isNextSet) firstPendingFound = true;
         const subText = (entry.done && (entry.weight || entry.reps))
-          ? `<small>${entry.weight || 0} kg × ${entry.reps || 0}</small>`
-          : `<small>${ex.reps} reps</small>`;
+          ? `<small>${escapeHtml(entry.weight || 0)} kg × ${escapeHtml(entry.reps || 0)}</small>`
+          : `<small>${escapeHtml(ex.reps)} reps</small>`;
 
         setsHtml += `
           <button type="button" class="ex-set-btn ${entry.done ? "completed" : ""} ${isNextSet ? "next-set" : ""}"
-            onclick="openSetModal('${ex.id}', '${activeOpt.id}', ${s})">
+            onclick="openSetModal('${safeExId}', '${safeActiveOptId}', ${s})">
             <span class="gwp-set-top">${entry.done ? "✓" : s}</span>
             <span class="gwp-set-lbl">Série ${s}</span>
             ${subText}
@@ -659,13 +699,13 @@ export function renderAll() {
       const heroImgId = `gwpHeroImg_${ex.id}`;
 
       const exDoneBarHtml = isExComplete ? `
-        <div class="gwp-done-bar" onclick="toggleCompletedCard('${exCollapseKey}')" role="button" tabindex="0" aria-expanded="${!isExCollapsed}">
+        <div class="gwp-done-bar" onclick="toggleCompletedCard('${escapeHtml(exCollapseKey)}')" role="button" tabindex="0" aria-expanded="${!isExCollapsed}">
           <span class="gwp-done-bar-check">✓</span>
           <span class="gwp-done-bar-info">
-            <span class="gwp-done-bar-title">${exVisualIndex}. ${activeOpt.label}</span>
-            <span class="gwp-done-bar-meta">${buildExerciseDoneSummary(ex, activeOpt, effectiveSets)}</span>
+            <span class="gwp-done-bar-title">${exVisualIndex}. ${safeActiveOptLabel}</span>
+            <span class="gwp-done-bar-meta">${escapeHtml(buildExerciseDoneSummary(ex, activeOpt, effectiveSets))}</span>
           </span>
-          <button type="button" class="gwp-done-timer-pill" data-timer-mirror="exTimerBtn-${ex.id}" data-default-label="" onclick="event.stopPropagation(); toggleInlineTimer('exTimerBtn-${ex.id}', ${ex.rest})"></button>
+          <button type="button" class="gwp-done-timer-pill" data-timer-mirror="exTimerBtn-${safeExId}" data-default-label="" onclick="event.stopPropagation(); toggleInlineTimer('exTimerBtn-${safeExId}', ${ex.rest})"></button>
           <span class="gwp-done-bar-toggle">${isExCollapsed ? "Ver ▾" : "Ocultar ▴"}</span>
         </div>
       ` : "";
@@ -674,16 +714,16 @@ export function renderAll() {
         <div class="gwp-card-progress"><div class="gwp-card-progress-fill" style="width:${pctDone}%;"></div></div>
         ${exDoneBarHtml}
         <div class="gwp-card-collapsible">
-          <div class="gwp-hero-box ${isExComplete ? "is-done" : ""}" onclick="openMuscleModalForEx('${ex.id}', 'howto', '${activeOpt.id}')" role="button" tabindex="0" title="Toque para ver foto grande, 3D e passo a passo">
-            <img id="${heroImgId}" class="gwp-poster-img gwp-hero-img" alt="${activeOpt.label}" loading="lazy" />
+          <div class="gwp-hero-box ${isExComplete ? "is-done" : ""}" onclick="openMuscleModalForEx('${safeExId}', 'howto', '${safeActiveOptId}')" role="button" tabindex="0" title="Toque para ver foto grande, 3D e passo a passo">
+            <img id="${heroImgId}" class="gwp-poster-img gwp-hero-img" alt="${safeActiveOptLabel}" loading="lazy" />
             <div class="gwp-hero-grad"></div>
             <div class="gwp-hero-top">
               <div class="gwp-hero-top-left">
                 <span class="gwp-poster-idx">EXERCÍCIO ${exVisualIndex}</span>
                 <div class="gwp-badges-row" style="margin-bottom:0;">
-                  <span class="ex-tag">${ex.cat}</span>
-                  <button type="button" class="ex-muscle-badge" onclick="event.stopPropagation(); openMuscleModalForEx('${ex.id}', 'anatomy')" title="Ver anatomia e animação">💪 ${ex.muscleGroup}</button>
-                  ${adaptTags.length ? `<span class="adapted-badge">${adaptTags.join(" • ")}</span>` : ""}
+                  <span class="ex-tag">${escapeHtml(ex.cat)}</span>
+                  <button type="button" class="ex-muscle-badge" onclick="event.stopPropagation(); openMuscleModalForEx('${safeExId}', 'anatomy')" title="Ver anatomia e animação">💪 ${escapeHtml(ex.muscleGroup)}</button>
+                  ${adaptTags.length ? `<span class="adapted-badge">${escapeHtml(adaptTags.join(" • "))}</span>` : ""}
                 </div>
               </div>
               <div class="gwp-hero-top-right">
@@ -693,20 +733,20 @@ export function renderAll() {
             </div>
             <div class="gwp-poster-play">${isExComplete ? "✓" : "▶"}</div>
             <div class="gwp-hero-bottom">
-              <div class="gwp-hero-title">${activeOpt.label}</div>
+              <div class="gwp-hero-title">${safeActiveOptLabel}</div>
             </div>
           </div>
           <div class="gwp-card-body">
             <div class="ex-meta gwp-meta-bar">
               <div class="gwp-meta-chips">
-                <span class="gwp-meta-chip">🎯 ${ex.reps}</span>
-                <span class="gwp-meta-chip">🔥 RIR ${effectiveRir}</span>
+                <span class="gwp-meta-chip">🎯 ${escapeHtml(ex.reps)}</span>
+                <span class="gwp-meta-chip">🔥 RIR ${escapeHtml(effectiveRir)}</span>
               </div>
-              <button type="button" class="rest-trigger-btn gwp-rest-btn" id="exTimerBtn-${ex.id}" data-default-label="⏱️ ${ex.rest}s" onclick="toggleInlineTimer('exTimerBtn-${ex.id}', ${ex.rest})">⏱️ ${ex.rest}s</button>
+              <button type="button" class="rest-trigger-btn gwp-rest-btn" id="exTimerBtn-${safeExId}" data-default-label="⏱️ ${ex.rest}s" onclick="toggleInlineTimer('exTimerBtn-${safeExId}', ${ex.rest})">⏱️ ${ex.rest}s</button>
             </div>
             ${prevHistHtml}
             <div class="ex-sets-grid gwp-sets-grid">${setsHtml}</div>
-            <div class="ex-obs gwp-obs">${getVariationObs(activeOpt, ex)}</div>
+            <div class="ex-obs gwp-obs">${escapeHtml(getVariationObs(activeOpt, ex))}</div>
             ${buildObservationCardHtml(ex.id)}
             ${opts.length > 1 ? `
               <details class="gwp-equip-details">
@@ -997,6 +1037,7 @@ export function saveSetModalAndStartTimer() {
   const weightVal = document.getElementById("modalWeightInput").value.trim();
   const repsVal = document.getElementById("modalRepsInput").value.trim();
   const dayObj = WORKOUT_DB[appState.currentDay];
+  const nowIso = new Date().toISOString();
 
   const k = getLogKey(appState.currentWeek, appState.currentDay, ctx.exId, ctx.optId, ctx.setNum);
   appState.logs[k] = {
@@ -1008,10 +1049,11 @@ export function saveSetModalAndStartTimer() {
     weight: weightVal,
     reps: repsVal,
     rir: ctx.rir,
-    done: true
+    done: true,
+    updatedAt: nowIso
   };
 
-  // Copia peso da Série 1 para próximas séries ainda vazias
+  // Copia peso da Série 1 para próximas séries ainda vazias (com done: false para não exportar se não feitas)
   if (ctx.setNum === 1 && weightVal !== "") {
     for (let s = 2; s <= ctx.totalSets; s++) {
       const nk = getLogKey(appState.currentWeek, appState.currentDay, ctx.exId, ctx.optId, s);
@@ -1055,7 +1097,6 @@ export function saveSetModalAndStartTimer() {
   } else if (justCompletedEx) {
     showToast(`✅ Concluído e recolhido: ${ctx.label}`);
   }
-  scheduleBackgroundBackup();
 }
 
 
@@ -1063,7 +1104,10 @@ export function unmarkSetFromModal() {
   if (!activeSetModalCtx) return;
   const ctx = activeSetModalCtx;
   const k = getLogKey(appState.currentWeek, appState.currentDay, ctx.exId, ctx.optId, ctx.setNum);
-  if (appState.logs[k]) appState.logs[k].done = false;
+  if (appState.logs[k]) {
+    appState.logs[k].done = false;
+    appState.logs[k].updatedAt = new Date().toISOString();
+  }
   expandedCompletedCards.delete(getCollapseKey("ex", ctx.exId));
   saveState(true);
   closeSetModal();
@@ -1072,16 +1116,20 @@ export function unmarkSetFromModal() {
 
 
 export function toggleMobilitySet(exId, optId, setNum, restSec) {
+  const ex = getDayExercises(appState.currentDay).find(e => e.id === exId);
+  if (!ex) return;
   ensureSessionStartedOnAction();
   const k = getLogKey(appState.currentWeek, appState.currentDay, exId, optId, setNum);
   const dayObj = WORKOUT_DB[appState.currentDay];
-  const ex = getDayExercises(appState.currentDay).find(e => e.id === exId);
-  const opt = getOptionsForEx(ex).find(o => o.id === optId) || getOptionsForEx(ex)[0];
+  const opts = getOptionsForEx(ex);
+  const opt = opts.find(o => o.id === optId) || opts[0];
+  if (!opt) return;
 
   if (!appState.logs[k]) {
     appState.logs[k] = { week: appState.currentWeek, day: dayObj.name, exercise: opt.label, equipment: opt.label, set: setNum, weight: "0", reps: ex.reps, rir: "-", done: false };
   }
   appState.logs[k].done = !appState.logs[k].done;
+  appState.logs[k].updatedAt = new Date().toISOString();
 
   let doneCount = 0;
   for (let s = 1; s <= MOBILITY_SETS_COUNT; s++) {
@@ -1093,7 +1141,6 @@ export function toggleMobilitySet(exId, optId, setNum, restSec) {
   }
 
   // Verifica se toda a sequência de mobilidade foi concluída
-  const opts = getOptionsForEx(ex);
   const allMobCompleted = opts.length > 0 && opts.every(o => {
     let c = 0;
     for (let s = 1; s <= MOBILITY_SETS_COUNT; s++) {
@@ -1107,7 +1154,6 @@ export function toggleMobilitySet(exId, optId, setNum, restSec) {
 
   saveState(true);
   renderAll();
-  scheduleBackgroundBackup();
 
   if (appState.logs[k].done) {
     if (allMobCompleted) {

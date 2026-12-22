@@ -9,10 +9,11 @@ import {
   getFatigueKey,
   ensureFatigueObj,
   computeReadinessProfile,
+  recordDeletedKey,
+  clearDeletedKey,
   escapeHtml
 } from "../state.js";
 import { renderAll } from "./treino.js";
-import { syncStateBackupInBackground } from "./sync.js";
 import { switchTab } from "../app.js";
 
 export function isGameFatigueCheckRequired(dayOverride) {
@@ -126,13 +127,16 @@ export function saveFatigueAndGoToWorkout() {
   }
 
   const fk = getFatigueKey(appState.currentWeek, fDay);
+  clearDeletedKey("fatigueHistory", fk);
   const f = ensureFatigueObj(appState.currentWeek, fDay);
   const prof = computeReadinessProfile(appState.currentWeek, fDay);
 
+  const nowIso = new Date().toISOString();
   const record = {
     id: fk,
     date: getTodayIso(),
     time: getNowTimeStr(),
+    updatedAt: nowIso,
     week: appState.currentWeek,
     day: fDay,
     dayLabel: fDay === "seg" ? "Segunda (Jogo Domingo)" : "Sexta (Jogo Quinta 22h)",
@@ -160,12 +164,12 @@ export function saveFatigueAndGoToWorkout() {
   renderAll();
   switchTab("treinos");
   showToast(`✅ ${prof.label}! Treino adaptado e sincronizando...`);
-  syncStateBackupInBackground();
 }
 
 
 export function deleteFatigueHistoryItem(id) {
   if (!window.confirm("Deseja realmente remover este registro de jogo/fadiga?")) return;
+  recordDeletedKey("fatigueHistory", id);
   appState.fatigueHistory = (appState.fatigueHistory || []).filter(item => item.id !== id);
   if (appState.fatigue && appState.fatigue[id]) delete appState.fatigue[id];
   saveState(true);

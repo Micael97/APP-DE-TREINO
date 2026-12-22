@@ -7,6 +7,8 @@ import {
   formatDateBr,
   getSessionKey,
   getDayExercises,
+  recordDeletedKey,
+  clearDeletedKey,
   escapeHtml
 } from "../state.js";
 import { renderAll } from "./treino.js";
@@ -47,12 +49,14 @@ export function addCustomExercise() {
     rest: rest,
     rir: "1-2",
     obs: "Exercício adicionado manualmente pelo usuário.",
+    updatedAt: new Date().toISOString(),
     optionsSafe: [{ id: uid + "_opt", label: name, yt: name + " execucao correta" }],
     optionsStd: [{ id: uid + "_opt", label: name, yt: name + " execucao correta" }]
   };
 
   if (!appState.customExercises[dayKey]) appState.customExercises[dayKey] = [];
   appState.customExercises[dayKey].push(newEx);
+  clearDeletedKey("customExercises", uid);
   document.getElementById("addExName").value = "";
   saveState(true);
   renderAll();
@@ -62,7 +66,11 @@ export function addCustomExercise() {
 
 
 export function deleteExerciseById(dayKey, exId) {
+  const ex = getDayExercises(dayKey).find(e => e.id === exId);
+  const label = ex ? ex.sheetName : "este exercício";
+  if (!window.confirm(`Deseja realmente remover "${label}" do treino?`)) return;
   if (exId.startsWith("custom_")) {
+    recordDeletedKey("customExercises", exId);
     appState.customExercises[dayKey] = (appState.customExercises[dayKey] || []).filter(e => e.id !== exId);
   } else if (!appState.deletedExerciseIds.includes(exId)) {
     appState.deletedExerciseIds.push(exId);
@@ -76,6 +84,7 @@ export function deleteExerciseById(dayKey, exId) {
 
 export function restoreDefaultExercises() {
   appState.deletedExerciseIds = [];
+  appState.restoredDefaultAt = new Date().toISOString();
   saveState(true);
   renderAll();
   renderSheetsManager();
@@ -88,6 +97,7 @@ export function deleteSavedSession(week, dayKey) {
     return;
   }
   const sKey = getSessionKey(week, dayKey);
+  recordDeletedKey("sessions", sKey);
   delete appState.sessions[sKey];
   const prefix = `w${week}_${dayKey}_`;
   Object.keys(appState.logs || {}).forEach(k => {

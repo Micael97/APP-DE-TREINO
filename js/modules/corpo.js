@@ -7,24 +7,42 @@ import {
   formatDateBr,
   parseNum,
   ensureFatigueObj,
+  recordDeletedKey,
+  clearDeletedKey,
   escapeHtml
 } from "../state.js";
 import { renderSvgLineChart } from "./desempenho.js";
-import { scheduleBackgroundBackup } from "./sync.js";
+
+function parseOptionalPositive(elId, maxVal = 300) {
+  const el = document.getElementById(elId);
+  if (!el || String(el.value).trim() === "") return "";
+  const v = parseNum(el.value);
+  return v > 0 && v <= maxVal ? v : "";
+}
 
 export function saveBodyMeasurement() {
   const dateVal = document.getElementById("bodyDate").value || getTodayIso();
-  const weightVal = Number(document.getElementById("bodyWeight").value);
-  const heightVal = Number(document.getElementById("bodyHeight").value) || Number(appState.bodyProfile?.heightCm) || 0;
-  const bfVal = document.getElementById("bodyFatPct").value !== "" ? Number(document.getElementById("bodyFatPct").value) : "";
-  const waistVal = document.getElementById("bodyWaist").value !== "" ? Number(document.getElementById("bodyWaist").value) : "";
-  const chestVal = document.getElementById("bodyChest").value !== "" ? Number(document.getElementById("bodyChest").value) : "";
-  const armVal = document.getElementById("bodyArm").value !== "" ? Number(document.getElementById("bodyArm").value) : "";
-  const thighVal = document.getElementById("bodyThigh").value !== "" ? Number(document.getElementById("bodyThigh").value) : "";
-  const calfVal = document.getElementById("bodyCalf").value !== "" ? Number(document.getElementById("bodyCalf").value) : "";
+  const weightVal = parseNum(document.getElementById("bodyWeight").value);
+  const rawHeight = parseNum(document.getElementById("bodyHeight").value);
+  const heightVal = rawHeight > 0 ? rawHeight : parseNum(appState.bodyProfile?.heightCm);
+  const rawBfStr = String(document.getElementById("bodyFatPct").value || "").trim();
+  const rawBfVal = rawBfStr !== "" ? parseNum(rawBfStr) : "";
+  const waistVal = parseOptionalPositive("bodyWaist", 250);
+  const chestVal = parseOptionalPositive("bodyChest", 250);
+  const armVal = parseOptionalPositive("bodyArm", 120);
+  const thighVal = parseOptionalPositive("bodyThigh", 150);
+  const calfVal = parseOptionalPositive("bodyCalf", 100);
 
-  if (!weightVal || weightVal <= 0) {
-    showToast("⚠️ Informe pelo menos o seu Peso (kg).");
+  if (!weightVal || weightVal <= 0 || weightVal > 400) {
+    showToast("⚠️ Informe um Peso válido (kg).");
+    return;
+  }
+  if (heightVal && (heightVal < 80 || heightVal > 250)) {
+    showToast("⚠️ Informe a Altura em centímetros (ex: 178).");
+    return;
+  }
+  if (rawBfStr !== "" && (rawBfVal < 2 || rawBfVal > 70)) {
+    showToast("⚠️ Informe um % de Gordura válido (entre 2% e 70%).");
     return;
   }
 
@@ -33,12 +51,14 @@ export function saveBodyMeasurement() {
     appState.bodyProfile.heightCm = heightVal;
   }
 
+  const nowIso = new Date().toISOString();
   const rec = {
     id: "body_" + Date.now(),
     date: dateVal,
+    updatedAt: nowIso,
     weight: weightVal,
     heightCm: heightVal || "",
-    bfPct: bfVal,
+    bfPct: rawBfStr !== "" ? rawBfVal : "",
     waist: waistVal,
     chest: chestVal,
     arm: armVal,
@@ -54,14 +74,17 @@ export function saveBodyMeasurement() {
   } else {
     appState.bodyMetrics.push(rec);
   }
+  clearDeletedKey("bodyMetrics", rec.id);
 
-  appState.bodyMetrics.sort((a, b) => b.date.localeCompare(a.date));
+  appState.bodyMetrics.sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")));
 
-  // Mantém o peso da aba Fadiga sincronizado com a medição corporal mais recente
+  // Mantém o peso da aba Fadiga (Seg e Sex) sincronizado com a medição corporal mais recente
   const latestW = appState.bodyMetrics[0]?.weight;
   if (latestW > 0) {
-    const fObj = ensureFatigueObj(appState.currentWeek, appState.fatigueContextDay);
-    fObj.weight = latestW;
+    ["seg", "sex"].forEach(dk => {
+      const fObj = ensureFatigueObj(appState.currentWeek, dk);
+      fObj.weight = latestW;
+    });
     const fWInput = document.getElementById("fatWeight");
     if (fWInput) fWInput.value = latestW;
   }
@@ -74,7 +97,6 @@ export function saveBodyMeasurement() {
 
   saveState(true);
   renderBodyTab();
-  scheduleBackgroundBackup();
   showToast(`💾 Medidas salvas (${weightVal} kg em ${formatDateBr(dateVal)})!`);
 }
 
@@ -106,10 +128,11 @@ export function deleteBodyMeasurement(id) {
   const target = (appState.bodyMetrics || []).find(m => m.id === id);
   const label = target ? `${formatDateBr(target.date)} (${target.weight} kg)` : "esta medição";
   if (!window.confirm(`Deseja realmente excluir a medição corporal de ${label}?`)) return;
+  recordDeletedKey("bodyMetrics", id);
+  if (target && target.date) recordDeletedKey("bodyMetrics", target.date);
   appState.bodyMetrics = (appState.bodyMetrics || []).filter(m => m.id !== id);
   saveState(true);
   renderBodyTab();
-  scheduleBackgroundBackup();
   showToast("🗑️ Medição corporal excluída.");
 }
 

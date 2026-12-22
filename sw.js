@@ -1,5 +1,5 @@
 // Service Worker do App de Treino — suporte offline na academia + cache de fotos + notificações
-const APP_CACHE = "treino-app-v3";
+const APP_CACHE = "treino-app-v4";
 const PHOTO_CACHE = "treino-photos-v1";
 
 const APP_SHELL_ASSETS = [
@@ -34,7 +34,7 @@ const APP_SHELL_ASSETS = [
 self.addEventListener("install", event => {
   event.waitUntil(
     caches.open(APP_CACHE)
-      .then(cache => cache.addAll(APP_SHELL_ASSETS).catch(() => {}))
+      .then(cache => Promise.allSettled(APP_SHELL_ASSETS.map(url => cache.add(url))))
       .then(() => self.skipWaiting())
   );
 });
@@ -93,7 +93,11 @@ self.addEventListener("fetch", event => {
           }
           return fresh;
         })
-        .catch(() => caches.match(req).then(cached => cached || caches.match("./index.html")))
+        .catch(() => caches.match(req, { ignoreSearch: req.mode === "navigate" }).then(cached => {
+          if (cached) return cached;
+          if (req.mode === "navigate") return caches.match("./index.html");
+          return Response.error();
+        }))
     );
   }
 });

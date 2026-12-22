@@ -6,13 +6,14 @@ import {
   showToast,
   formatDateBr,
   getSessionKey,
-  ensureSessionObj,
+  getSessionObj,
   getDayExercises,
   getOptionsForEx,
   getLogKey,
   getAllKnownWeeks,
   getRecentWeekWindow,
   getWeekSortScore,
+  recordDeletedKey,
   parseNum,
   parseRepsNumber,
   getCanonicalMuscleGroup,
@@ -39,8 +40,8 @@ export function renderSvgHorizontalBars(containerId, labels, values, colors, uni
     const y = padTop + i * rowH;
     const bw = val > 0 ? Math.max(4, (val / maxVal) * barMaxW) : 0;
     const col = Array.isArray(colors) ? colors[i % colors.length] : colors;
-    const shortLbl = lbl.length > 18 ? lbl.slice(0, 17) + "…" : lbl;
-    const valTxt = val > 0 ? `${val.toLocaleString("pt-BR")} ${unit}` : "0";
+    const shortLbl = escapeHtml(lbl.length > 18 ? lbl.slice(0, 17) + "…" : lbl);
+    const valTxt = val > 0 ? `${val.toLocaleString("pt-BR")} ${escapeHtml(unit)}` : "0";
     rows += `
       <text x="${labelW - 6}" y="${y + 15}" text-anchor="end" fill="#cbd5e1" font-size="10.5" font-weight="700">${shortLbl}</text>
       <rect x="${labelW}" y="${y + 4}" width="${barMaxW}" height="15" rx="4" fill="rgba(51,65,85,0.45)"/>
@@ -54,15 +55,15 @@ export function renderSvgHorizontalBars(containerId, labels, values, colors, uni
 
 let radarMetricMode = "series"; // "series" | "peso" | "exercicios"
 let selectedRadarAxisIdx = null;
-if (typeof window !== "undefined") {
-  window.setRadarMetricMode = (mode) => {
-    radarMetricMode = mode || "series";
-    renderPerformanceTab();
-  };
-  window.selectRadarAxis = (idx) => {
-    selectedRadarAxisIdx = Number(idx);
-    renderPerformanceTab();
-  };
+
+export function setRadarMetricMode(mode) {
+  radarMetricMode = mode || "series";
+  renderPerformanceTab();
+}
+
+export function selectRadarAxis(idx) {
+  selectedRadarAxisIdx = Number(idx);
+  renderPerformanceTab();
 }
 
 export function renderSvgRadarChart(containerId, axesConfig, values, setsList, maxWeightsList, activeIdx, isUserSelected) {
@@ -107,7 +108,7 @@ export function renderSvgRadarChart(containerId, axesConfig, values, setsList, m
 
     labelsSvg += `
       <g onclick="selectRadarAxis(${i})" style="cursor:pointer;">
-        <text x="${lxAdj.toFixed(1)}" y="${ly.toFixed(1)}" text-anchor="${anchor}" fill="${isSel ? '#00d084' : '#cbd5e1'}" font-size="${isSel ? '10.2' : '9.3'}" font-weight="${isSel ? '900' : '700'}" letter-spacing="0.35">${axesConfig[i].label}</text>
+        <text x="${lxAdj.toFixed(1)}" y="${ly.toFixed(1)}" text-anchor="${anchor}" fill="${isSel ? '#00d084' : '#cbd5e1'}" font-size="${isSel ? '10.2' : '9.3'}" font-weight="${isSel ? '900' : '700'}" letter-spacing="0.35">${escapeHtml(axesConfig[i].label)}</text>
       </g>`;
 
     const rawVal = Number(values[i]) || 0;
@@ -143,7 +144,7 @@ export function renderSvgRadarChart(containerId, axesConfig, values, setsList, m
       <div style="background:rgba(255,255,255,0.045); border:1px solid rgba(0,208,132,0.28); border-radius:14px; padding:12px 14px; display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;">
         <div>
           <div style="font-size:0.70rem; color:#8b9bb0; font-weight:700; margin-bottom:2px;">${isUserSelected ? "Grupo selecionado" : "Destaque do período"} • toque no radar</div>
-          <div style="font-size:1.06rem; color:#f8fafc; font-weight:900; line-height:1.2;">${selName}</div>
+          <div style="font-size:1.06rem; color:#f8fafc; font-weight:900; line-height:1.2;">${escapeHtml(selName)}</div>
         </div>
         <div style="display:flex; gap:14px; align-items:center;">
           <div style="text-align:right;">
@@ -198,7 +199,7 @@ export function renderSvgMultiLineChart(containerId, labels, seriesList, unit = 
   const el = document.getElementById(containerId);
   if (!el) return;
   const w = 360, h = 205;
-  const padL = 28, padR = 22, padT = 22, padB = 30;
+  const padL = 32, padR = 24, padT = 24, padB = 30;
   const plotW = w - padL - padR;
   const plotH = h - padT - padB;
   const n = Math.max(labels.length, 1);
@@ -218,9 +219,10 @@ export function renderSvgMultiLineChart(containerId, labels, seriesList, unit = 
   let xLabels = "";
   labels.forEach((lbl, i) => {
     const x = n === 1 ? padL + plotW / 2 : padL + (plotW * i) / (n - 1);
-    xLabels += `<text x="${x.toFixed(1)}" y="${h - 9}" text-anchor="middle" fill="#94a3b8" font-size="10" font-weight="700">${lbl}</text>`;
+    xLabels += `<text x="${x.toFixed(1)}" y="${h - 9}" text-anchor="middle" fill="#94a3b8" font-size="10" font-weight="700">${escapeHtml(lbl)}</text>`;
   });
 
+  const safeUnit = escapeHtml(unit || "");
   let paths = "";
   let dots = "";
   seriesList.forEach((s, sIdx) => {
@@ -236,9 +238,10 @@ export function renderSvgMultiLineChart(containerId, labels, seriesList, unit = 
       paths += `<polyline fill="none" stroke="${s.color}" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" points="${pts.map(p => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" ")}"/>`;
     }
     pts.forEach(p => {
-      const dy = (sIdx % 2 === 0) ? -7 : 13;
+      const rawDy = (sIdx % 2 === 0) ? -7 : 13;
+      const labelY = Math.max(12, Math.min(padT + plotH - 2, p.y + rawDy));
       dots += `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="4.2" fill="${s.color}" stroke="#0a0e13" stroke-width="1.5"/>`;
-      dots += `<text x="${p.x.toFixed(1)}" y="${(p.y + dy).toFixed(1)}" text-anchor="middle" fill="${s.color}" font-size="9" font-weight="800">${p.val}${unit ? '' : ''}</text>`;
+      dots += `<text x="${p.x.toFixed(1)}" y="${labelY.toFixed(1)}" text-anchor="middle" fill="${s.color}" font-size="8.8" font-weight="800">${p.val}${safeUnit}</text>`;
     });
   });
 
@@ -254,9 +257,9 @@ export function renderSvgMultiLineChart(containerId, labels, seriesList, unit = 
           <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; font-size:0.74rem; background:rgba(255,255,255,0.03); border:1px solid rgba(51,65,85,0.5); border-radius:8px; padding:6px 9px;">
             <div style="display:flex; align-items:center; gap:7px; min-width:0;">
               <span style="width:10px; height:10px; border-radius:50%; background:${s.color}; flex-shrink:0; box-shadow:0 0 8px ${s.color};"></span>
-              <span style="color:#e2e8f0; font-weight:700; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${s.label}</span>
+              <span style="color:#e2e8f0; font-weight:700; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escapeHtml(s.label)}</span>
             </div>
-            <span style="color:${best > 0 ? s.color : '#64748b'}; font-weight:900; white-space:nowrap; font-variant-numeric:tabular-nums;">${best > 0 ? best + " " + unit : "Sem reg."}</span>
+            <span style="color:${best > 0 ? s.color : '#64748b'}; font-weight:900; white-space:nowrap; font-variant-numeric:tabular-nums;">${best > 0 ? best + (safeUnit ? " " + safeUnit : "") : "Sem reg."}</span>
           </div>
         `;
       }).join("")}
@@ -285,9 +288,9 @@ export function renderSvgVerticalBars(containerId, labels, vals1, label1, color1
     grid += `<line x1="${padL}" y1="${gy.toFixed(1)}" x2="${w - padR}" y2="${gy.toFixed(1)}" stroke="rgba(51,65,85,0.45)" stroke-dasharray="3,3"/>`;
   }
 
-  let legend = `<rect x="${padL}" y="6" width="10" height="10" rx="2" fill="${color1}"/><text x="${padL + 14}" y="15" fill="#cbd5e1" font-size="10" font-weight="700">${label1}</text>`;
+  let legend = `<rect x="${padL}" y="6" width="10" height="10" rx="2" fill="${color1}"/><text x="${padL + 14}" y="15" fill="#cbd5e1" font-size="10" font-weight="700">${escapeHtml(label1)}</text>`;
   if (has2) {
-    legend += `<rect x="${w / 2 + 6}" y="6" width="10" height="10" rx="2" fill="${color2}"/><text x="${w / 2 + 20}" y="15" fill="#cbd5e1" font-size="10" font-weight="700">${label2}</text>`;
+    legend += `<rect x="${w / 2 + 6}" y="6" width="10" height="10" rx="2" fill="${color2}"/><text x="${w / 2 + 20}" y="15" fill="#cbd5e1" font-size="10" font-weight="700">${escapeHtml(label2)}</text>`;
   }
 
   let bars = "";
@@ -315,10 +318,10 @@ export function renderSvgVerticalBars(containerId, labels, vals1, label1, color1
       const x1 = cx - bw / 2;
       bars += `
         <rect x="${x1.toFixed(1)}" y="${y1.toFixed(1)}" width="${bw.toFixed(1)}" height="${h1.toFixed(1)}" rx="5" fill="${color1}"/>
-        ${v1 > 0 ? `<text x="${cx.toFixed(1)}" y="${(y1 - 4).toFixed(1)}" text-anchor="middle" fill="#f8fafc" font-size="9.5" font-weight="800">${v1.toLocaleString("pt-BR")}${unit1 ? ' ' + unit1 : ''}</text>` : ""}
+        ${v1 > 0 ? `<text x="${cx.toFixed(1)}" y="${(y1 - 4).toFixed(1)}" text-anchor="middle" fill="#f8fafc" font-size="9.5" font-weight="800">${v1.toLocaleString("pt-BR")}${unit1 ? ' ' + escapeHtml(unit1) : ''}</text>` : ""}
       `;
     }
-    bars += `<text x="${cx.toFixed(1)}" y="${h - 10}" text-anchor="middle" fill="#94a3b8" font-size="10" font-weight="700">${lbl}</text>`;
+    bars += `<text x="${cx.toFixed(1)}" y="${h - 10}" text-anchor="middle" fill="#94a3b8" font-size="10" font-weight="700">${escapeHtml(lbl)}</text>`;
   });
 
   el.innerHTML = `<svg viewBox="0 0 ${w} ${h}" role="img" aria-label="Gráfico comparativo">${legend}${grid}${bars}</svg>`;
@@ -329,21 +332,26 @@ export function renderSvgLineChart(containerId, labels, vals1, label1, color1, u
   const el = document.getElementById(containerId);
   if (!el) return;
   const w = 360, h = 195;
-  const padL = 22, padR = 22, padT = 34, padB = 34;
+  const padL = 24, padR = 24, padT = 36, padB = 34;
   const plotW = w - padL - padR;
   const plotH = h - padT - padB;
   const n = Math.max(labels.length, 1);
 
-  const valid1 = vals1.filter(v => v !== null && v !== undefined && !isNaN(v));
-  const max1 = Math.max(...valid1, 1);
-  const min1 = Math.min(...valid1, 0);
-  const span1 = Math.max(max1 - min1, 1);
+  const computeDynamicRange = (arr) => {
+    const pos = arr.filter(v => v !== null && v !== undefined && !isNaN(v) && Number(v) > 0).map(Number);
+    if (!pos.length) return { min: 0, max: 1, span: 1 };
+    const rawMin = Math.min(...pos);
+    const rawMax = Math.max(...pos);
+    const rawSpan = rawMax - rawMin;
+    const margin = rawSpan > 0 ? Math.max(rawSpan * 0.25, 0.8) : Math.max(rawMax * 0.04, 1.5);
+    const min = Math.max(0, rawMin - margin);
+    const max = rawMax + margin;
+    return { min, max, span: Math.max(max - min, 1) };
+  };
 
-  const has2 = Array.isArray(vals2) && vals2.some(v => v !== null && v !== undefined && v > 0);
-  const valid2 = has2 ? vals2.filter(v => v !== null && v !== undefined && !isNaN(v)) : [];
-  const max2 = has2 ? Math.max(...valid2, 1) : 1;
-  const min2 = has2 ? Math.min(...valid2, 0) : 0;
-  const span2 = Math.max(max2 - min2, 1);
+  const range1 = computeDynamicRange(vals1);
+  const has2 = Array.isArray(vals2) && vals2.some(v => v !== null && v !== undefined && Number(v) > 0);
+  const range2 = has2 ? computeDynamicRange(vals2) : { min: 0, max: 1, span: 1 };
 
   let grid = "";
   for (let g = 0; g <= 3; g++) {
@@ -351,28 +359,26 @@ export function renderSvgLineChart(containerId, labels, vals1, label1, color1, u
     grid += `<line x1="${padL}" y1="${gy.toFixed(1)}" x2="${w - padR}" y2="${gy.toFixed(1)}" stroke="rgba(51,65,85,0.45)" stroke-dasharray="3,3"/>`;
   }
 
-  let legend = `<circle cx="${padL + 4}" cy="11" r="4" fill="${color1}"/><text x="${padL + 12}" y="15" fill="#cbd5e1" font-size="10" font-weight="700">${label1}</text>`;
+  let legend = `<circle cx="${padL + 4}" cy="11" r="4" fill="${color1}"/><text x="${padL + 12}" y="15" fill="#cbd5e1" font-size="10" font-weight="700">${escapeHtml(label1)}</text>`;
   if (has2) {
-    legend += `<circle cx="${w / 2 + 12}" cy="11" r="4" fill="${color2}"/><text x="${w / 2 + 20}" y="15" fill="#cbd5e1" font-size="10" font-weight="700">${label2}</text>`;
+    legend += `<circle cx="${w / 2 + 12}" cy="11" r="4" fill="${color2}"/><text x="${w / 2 + 20}" y="15" fill="#cbd5e1" font-size="10" font-weight="700">${escapeHtml(label2)}</text>`;
   }
 
   const getX = (i) => n === 1 ? padL + plotW / 2 : padL + (plotW * i) / (n - 1);
-  const getY1 = (v) => padT + plotH - ((v - min1) / span1) * plotH;
-  const getY2 = (v) => padT + plotH - ((v - min2) / span2) * plotH;
+  const getY1 = (v) => padT + plotH - ((v - range1.min) / range1.span) * plotH;
+  const getY2 = (v) => padT + plotH - ((v - range2.min) / range2.span) * plotH;
 
   let pts1 = [], dots1 = "";
   labels.forEach((lbl, i) => {
     const x = getX(i);
     const v = vals1[i];
-    if (v !== null && v !== undefined && !isNaN(v)) {
-      const y = getY1(v);
+    if (v !== null && v !== undefined && !isNaN(v) && Number(v) > 0) {
+      const y = getY1(Number(v));
       pts1.push(`${x.toFixed(1)},${y.toFixed(1)}`);
       dots1 += `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="4.5" fill="${color1}" stroke="#0f172a" stroke-width="1.5"/>`;
-      if (v > 0) {
-        dots1 += `<text x="${x.toFixed(1)}" y="${(y - 8).toFixed(1)}" text-anchor="middle" fill="#fde68a" font-size="9.5" font-weight="800">${v}${unit1 ? unit1 : ''}</text>`;
-      }
+      dots1 += `<text x="${x.toFixed(1)}" y="${Math.max(24, y - 8).toFixed(1)}" text-anchor="middle" fill="#fde68a" font-size="9.5" font-weight="800">${v}${escapeHtml(unit1 || "")}</text>`;
     }
-    dots1 += `<text x="${x.toFixed(1)}" y="${h - 10}" text-anchor="middle" fill="#94a3b8" font-size="9.5" font-weight="700">${lbl}</text>`;
+    dots1 += `<text x="${x.toFixed(1)}" y="${h - 10}" text-anchor="middle" fill="#94a3b8" font-size="9.5" font-weight="700">${escapeHtml(lbl)}</text>`;
   });
 
   let area1 = "";
@@ -389,11 +395,11 @@ export function renderSvgLineChart(containerId, labels, vals1, label1, color1, u
     let pts2 = [];
     labels.forEach((_, i) => {
       const v = vals2[i];
-      if (v !== null && v !== undefined && !isNaN(v) && v > 0) {
-        const x = getX(i), y = getY2(v);
+      if (v !== null && v !== undefined && !isNaN(v) && Number(v) > 0) {
+        const x = getX(i), y = getY2(Number(v));
         pts2.push(`${x.toFixed(1)},${y.toFixed(1)}`);
         dots2 += `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="3.8" fill="${color2}" stroke="#0f172a" stroke-width="1.5"/>`;
-        dots2 += `<text x="${x.toFixed(1)}" y="${(y + 13).toFixed(1)}" text-anchor="middle" fill="#6ee7b7" font-size="9" font-weight="800">${v}${unit2 || ''}</text>`;
+        dots2 += `<text x="${x.toFixed(1)}" y="${Math.min(padT + plotH + 10, y + 13).toFixed(1)}" text-anchor="middle" fill="#6ee7b7" font-size="9" font-weight="800">${v}${escapeHtml(unit2 || "")}</text>`;
       }
     });
     if (pts2.length >= 2) line2 = `<polyline points="${pts2.join(" ")}" fill="none" stroke="${color2}" stroke-width="2.2" stroke-dasharray="4,2"/>`;
@@ -541,7 +547,7 @@ export function renderPerformanceTab(resetVarSelect = false) {
   const historyRowsList = [];
   knownWeeks.forEach(w => {
     daysOrder.forEach(d => {
-      const sess = ensureSessionObj(w, d);
+      const sess = getSessionObj(w, d) || { date: "", startTime: "", endTime: "", durationMin: "", finished: false };
       const m = calcDayMetrics(w, d, selectedGroup);
       const hasData = sess.finished || sess.date || m.volume > 0 || m.setsDone > 0;
       if (!hasData || !matchesFilter(w, sess)) return;
@@ -604,13 +610,13 @@ export function renderPerformanceTab(resetVarSelect = false) {
       ? (wCnt > 0 ? Math.round((wSum / wCnt) * 10) / 10 : 0)
       : wMax;
   });
-  const windowDurs = windowWeeks.map(w => daysOrder.reduce((acc, d) => acc + (Number(ensureSessionObj(w, d).durationMin) || 0), 0));
+  const windowDurs = windowWeeks.map(w => daysOrder.reduce((acc, d) => acc + (Number(getSessionObj(w, d)?.durationMin) || 0), 0));
   const windowLabels = windowWeeks.map(w => `S${w}`);
 
   const curWeekMetrics = daysOrder.map(d => calcDayMetrics(appState.currentWeek, d, selectedGroup));
   const curWeekVol = curWeekMetrics.reduce((acc, m) => acc + m.volume, 0);
   const curWeekMaxW = curWeekMetrics.reduce((mx, m) => Math.max(mx, m.maxWeight), 0);
-  const curWeekFin = daysOrder.filter(d => ensureSessionObj(appState.currentWeek, d).finished).length;
+  const curWeekFin = daysOrder.filter(d => Boolean(getSessionObj(appState.currentWeek, d)?.finished)).length;
 
   const prevWeekNum = windowWeeks.length >= 2 ? windowWeeks[windowWeeks.length - 2] : null;
   const prevWeekMetrics = prevWeekNum ? daysOrder.map(d => calcDayMetrics(prevWeekNum, d, selectedGroup)) : [];
@@ -672,9 +678,9 @@ export function renderPerformanceTab(resetVarSelect = false) {
   }
 
   let dayChartWeek = appState.currentWeek;
-  const hasCurWeekActivity = daysOrder.some(d => calcDayMetrics(appState.currentWeek, d, selectedGroup).setsDone > 0 || (Number(ensureSessionObj(appState.currentWeek, d).durationMin) || 0) > 0);
+  const hasCurWeekActivity = daysOrder.some(d => calcDayMetrics(appState.currentWeek, d, selectedGroup).setsDone > 0 || (Number(getSessionObj(appState.currentWeek, d)?.durationMin) || 0) > 0);
   if (!hasCurWeekActivity) {
-    const prevWithData = [...knownWeeks].reverse().find(w => daysOrder.some(d => calcDayMetrics(w, d, selectedGroup).setsDone > 0 || (Number(ensureSessionObj(w, d).durationMin) || 0) > 0));
+    const prevWithData = [...knownWeeks].reverse().find(w => daysOrder.some(d => calcDayMetrics(w, d, selectedGroup).setsDone > 0 || (Number(getSessionObj(w, d)?.durationMin) || 0) > 0));
     if (prevWithData) dayChartWeek = prevWithData;
   }
 
@@ -772,7 +778,7 @@ export function renderPerformanceTab(resetVarSelect = false) {
     if (varSel) {
       const prevVar = resetVarSelect ? "all" : varSel.value;
       varSel.innerHTML = `<option value="all">🌐 Todos os aparelhos (comparar cores)</option>`
-        + allOpts.map(o => `<option value="${o.id}">${o.label}</option>`).join("");
+        + allOpts.map(o => `<option value="${escapeHtml(o.id)}">${escapeHtml(o.label)}</option>`).join("");
 
       if (prevVar && [...varSel.options].some(o => o.value === prevVar)) {
         varSel.value = prevVar;
@@ -817,7 +823,7 @@ export function renderPerformanceTab(resetVarSelect = false) {
     isPeso ? `Peso Máx S${dayChartWeek} (kg)` : `Volume S${dayChartWeek} (kg)`,
     "#8b5cf6",
     "kg",
-    daysOrder.map(d => Number(ensureSessionObj(dayChartWeek, d).durationMin) || 0),
+    daysOrder.map(d => Number(getSessionObj(dayChartWeek, d)?.durationMin) || 0),
     `Duração S${dayChartWeek} (min)`,
     "#10b981",
     "min"
@@ -1060,6 +1066,7 @@ export function confirmDeleteSelectedHistoryDates() {
     const [wStr, dayKey] = val.split("__");
     const w = Number(wStr);
     const sKey = getSessionKey(w, dayKey);
+    recordDeletedKey("sessions", sKey);
     delete appState.sessions[sKey];
     const prefix = `w${w}_${dayKey}_`;
     Object.keys(appState.logs || {}).forEach(k => {

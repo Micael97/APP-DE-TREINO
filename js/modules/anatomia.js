@@ -3,12 +3,12 @@ import { WORKOUT_DB } from "../data/treinos.js";
 import { GAME_WARMUP_DB } from "../data/aquecimento.js";
 import { BIOMECH_PROFILES, WARMUP_BIOMECH } from "../data/anatomia-dados.js";
 import { getEquipIllustType, buildEquipmentSvg, getHowToSteps } from "../data/equipamentos.js";
-import { appState, getDayExercises, getOptionsForEx, getActiveOption } from "../state.js";
+import { appState, getDayExercises, getOptionsForEx, getActiveOption, escapeHtml } from "../state.js";
 import { selectEquipment } from "./treino.js";
 import { mountMuscle3D, unmountMuscle3D, setMuscle3DView } from "./anatomia3d.js";
 import { PHOTO_IMG_BASE, getExercisePhotoEntry, getExercisePhotoUrls } from "./fotos.js";
 
-export { getExercisePhotoUrls };
+export { getExercisePhotoUrls, setMuscle3DView };
 
 let howToVisualMode = "photo"; // "photo" (real), "3d" (anatomia 3D), "2d" (desenho SVG)
 let userPinnedVisualMode = false;
@@ -85,7 +85,7 @@ async function mountRealExercisePhoto(opts) {
   const hasTwo = photoCurrentUrls.length > 1;
   stage.innerHTML = `
     <div style="position:relative; width:100%; border-radius:12px; overflow:hidden; border:1px solid #334155; background:#0b1220; min-height:220px; display:flex; align-items:center; justify-content:center; cursor:pointer;" onclick="stepHowToPhoto()">
-      <img id="howtoRealPhotoImg" src="${photoCurrentUrls[0]}" alt="${opts.equipLabel}" style="width:100%; max-height:270px; object-fit:contain; display:block; background:#0b1220;" onerror="fallbackHowToPhotoToSvg()" />
+      <img id="howtoRealPhotoImg" src="${photoCurrentUrls[0]}" alt="${escapeHtml(opts.equipLabel)}" style="width:100%; max-height:270px; object-fit:contain; display:block; background:#0b1220;" onerror="fallbackHowToPhotoToSvg()" />
       <span id="howtoPhotoStepBadge" style="position:absolute; top:8px; left:8px; background:rgba(15,23,42,0.86); color:#f8fafc; border:1px solid rgba(148,163,184,0.35); border-radius:999px; padding:3px 10px; font-size:0.68rem; font-weight:800;">1/${photoCurrentUrls.length} • Posição Inicial</span>
     </div>
     ${hasTwo ? `
@@ -95,50 +95,52 @@ async function mountRealExercisePhoto(opts) {
         <button type="button" id="howtoPhotoPlayBtn" class="anat-pill-btn" onclick="toggleHowToPhotoPlay()">⏸ Pausar</button>
       </div>
     ` : ""}
-    <div style="font-size:0.62rem; color:#64748b; text-align:center; margin-top:5px;">Referência visual: ${entry.name} • Toque na imagem para alternar</div>
+    <div style="font-size:0.62rem; color:#64748b; text-align:center; margin-top:5px;">Referência visual: ${escapeHtml(entry.name)} • Toque na imagem para alternar</div>
   `;
   startPhotoToggleLoop();
 }
 
-if (typeof window !== "undefined") {
-  window.setMuscle3DView = setMuscle3DView;
-  window.setHowToVisualMode = (mode) => {
-    userPinnedVisualMode = true;
-    howToVisualMode = mode || "photo";
-    if (lastHowToOpts) renderHowToModalContent(lastHowToOpts);
-  };
-  window.toggleHowToVisualMode = () => {
-    userPinnedVisualMode = true;
-    howToVisualMode = howToVisualMode === "photo" ? "3d" : (howToVisualMode === "3d" ? "2d" : "photo");
-    if (lastHowToOpts) renderHowToModalContent(lastHowToOpts);
-  };
-  window.setHowToPhotoFrame = (idx) => {
-    photoAutoPlay = false;
-    stopPhotoToggleLoop();
-    photoActiveIdx = Number(idx) || 0;
-    updatePhotoFrameDom();
-  };
-  window.stepHowToPhoto = () => {
-    if (photoCurrentUrls.length < 2) return;
-    photoActiveIdx = (photoActiveIdx + 1) % photoCurrentUrls.length;
-    updatePhotoFrameDom();
-  };
-  window.toggleHowToPhotoPlay = () => {
-    photoAutoPlay = !photoAutoPlay;
-    updatePhotoFrameDom();
-    if (photoAutoPlay) startPhotoToggleLoop();
-    else stopPhotoToggleLoop();
-  };
-  window.fallbackHowToPhotoToSvg = () => {
-    stopPhotoToggleLoop();
-    const stage = document.getElementById("howtoPhotoStage");
-    if (stage && lastHowToOpts) {
-      stage.innerHTML = `
-        <div style="font-size:0.70rem; color:#fbbf24; text-align:center; margin-bottom:6px;">⚠️ Sem conexão para foto real — exibindo esquema 2D</div>
-        ${buildEquipmentSvg(lastHowToOpts.illustType, lastHowToOpts.equipLabel)}
-      `;
-    }
-  };
+export function setHowToVisualMode(mode) {
+  userPinnedVisualMode = true;
+  howToVisualMode = mode || "photo";
+  if (lastHowToOpts) renderHowToModalContent(lastHowToOpts);
+}
+
+export function toggleHowToVisualMode() {
+  userPinnedVisualMode = true;
+  howToVisualMode = howToVisualMode === "photo" ? "3d" : (howToVisualMode === "3d" ? "2d" : "photo");
+  if (lastHowToOpts) renderHowToModalContent(lastHowToOpts);
+}
+
+export function setHowToPhotoFrame(idx) {
+  photoAutoPlay = false;
+  stopPhotoToggleLoop();
+  photoActiveIdx = Number(idx) || 0;
+  updatePhotoFrameDom();
+}
+
+export function stepHowToPhoto() {
+  if (photoCurrentUrls.length < 2) return;
+  photoActiveIdx = (photoActiveIdx + 1) % photoCurrentUrls.length;
+  updatePhotoFrameDom();
+}
+
+export function toggleHowToPhotoPlay() {
+  photoAutoPlay = !photoAutoPlay;
+  updatePhotoFrameDom();
+  if (photoAutoPlay) startPhotoToggleLoop();
+  else stopPhotoToggleLoop();
+}
+
+export function fallbackHowToPhotoToSvg() {
+  stopPhotoToggleLoop();
+  const stage = document.getElementById("howtoPhotoStage");
+  if (stage && lastHowToOpts) {
+    stage.innerHTML = `
+      <div style="font-size:0.70rem; color:#fbbf24; text-align:center; margin-bottom:6px;">⚠️ Sem conexão para foto real — exibindo esquema 2D</div>
+      ${buildEquipmentSvg(lastHowToOpts.illustType, lastHowToOpts.equipLabel)}
+    `;
+  }
 }
 
 let muscleAnimRafId = null;
@@ -608,6 +610,8 @@ export function renderHowToModalContent(opts) {
     howToVisualMode = "photo";
   }
   const body = document.getElementById("muscleModalBody");
+  if (!body) return;
+  const safeEquipLabel = escapeHtml(opts.equipLabel);
   const modeTabs = `
     <div class="modal-mode-tabs">
       <button type="button" class="modal-mode-tab active" onclick="switchMuscleModalMode('howto')">🏋️ Equipamento & Como Fazer</button>
@@ -616,7 +620,7 @@ export function renderHowToModalContent(opts) {
   const stepsHtml = opts.steps.map((s, idx) => `
     <div class="howto-step"><span class="howto-num">${idx + 1}</span><div>${s}</div></div>
   `).join("");
-  const ytHtml = opts.yt ? `<a class="yt-btn" style="display:inline-flex; justify-content:center; width:100%; margin-top:8px; padding:9px 12px; font-size:0.78rem;" href="https://www.youtube.com/results?search_query=${encodeURIComponent(opts.yt)}" target="_blank" rel="noopener">▶ Ver "${opts.equipLabel}" no YouTube</a>` : "";
+  const ytHtml = opts.yt ? `<a class="yt-btn" style="display:inline-flex; justify-content:center; width:100%; margin-top:8px; padding:9px 12px; font-size:0.78rem;" href="https://www.youtube.com/results?search_query=${encodeURIComponent(opts.yt)}" target="_blank" rel="noopener">▶ Ver "${safeEquipLabel}" no YouTube</a>` : "";
 
   const visualModeBar = `
     <div style="display:flex; justify-content:center; gap:6px; flex-wrap:wrap; margin-bottom:10px;">
@@ -701,7 +705,7 @@ export function renderHowToModalContent(opts) {
     <div class="equip-guide-grid">
       <div class="equip-illust-box">
         ${visualHtml}
-        <div class="equip-tag-pill">❚█══█❚ ${opts.equipLabel}</div>
+        <div class="equip-tag-pill">❚█══█❚ ${safeEquipLabel}</div>
         ${ytHtml}
       </div>
       <div class="anat-panel">

@@ -2987,7 +2987,7 @@ select:focus, input:focus, textarea:focus {
   bottom: max(12px, env(safe-area-inset-bottom));
   transform: translateX(-50%);
   width: min(94vw, 460px);
-  z-index: 950;
+  z-index: 140;
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -2998,6 +2998,11 @@ select:focus, input:focus, textarea:focus {
   border: 1.5px solid rgba(245, 158, 11, 0.75);
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(245, 158, 11, 0.2);
   backdrop-filter: blur(10px);
+}
+@media (max-width: 767px) {
+  .floating-rest-bar {
+    bottom: calc(68px + env(safe-area-inset-bottom, 0px));
+  }
 }
 .floating-rest-bar.finished {
   border-color: var(--primary);
@@ -3331,6 +3336,25 @@ select:focus, input:focus, textarea:focus {
 .scale-row-11 .scale-btn {
   padding: 7px 0;
   font-size: 0.72rem;
+}
+@media (max-width: 400px) {
+  .gwp-stress-row {
+    grid-template-columns: repeat(5, 1fr);
+    gap: 5px;
+  }
+  .scale-row-10 {
+    grid-template-columns: repeat(5, 1fr) !important;
+    gap: 5px !important;
+  }
+  .scale-row-11 {
+    grid-template-columns: repeat(6, 1fr) !important;
+    gap: 4px !important;
+  }
+  .scale-row-10 .scale-btn,
+  .scale-row-11 .scale-btn {
+    min-height: 36px;
+    font-size: 0.76rem;
+  }
 }
 .fat-load-pill.tone-low {
   background: rgba(0, 208, 132, 0.16);

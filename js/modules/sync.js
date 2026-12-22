@@ -17,10 +17,12 @@ import {
   getEffectiveExerciseConfig,
   getLogKey,
   migrateLegacyWeeksByDate,
+  normalizeAppState,
+  copyTextToClipboard,
   saveState,
   showToast
 } from "../state.js";
-import { renderAll, getCurrentWorkoutElapsedSec } from "./treino.js";
+import { renderAll, getCurrentWorkoutElapsedSec, stopWorkoutIntervalLoop } from "./treino.js";
 import { renderGameWarmup } from "./aquecimento.js";
 import { isGameFatigueCheckRequired } from "./fadiga.js";
 import { closeResetAllModal, renderSheetsManager } from "./gerenciar.js";
@@ -141,7 +143,29 @@ function sessionRichnessScore(s) {
   return score;
 }
 
-function mergeSessions(remoteSessions, localSessions) {
+function mergeDeletedMap(remoteDel, localDel) {
+  const buckets = ["sessions", "bodyMetrics", "fatigueHistory", "customExercises"];
+  const out = {};
+  buckets.forEach(b => {
+    const rMap = (remoteDel && remoteDel[b]) || {};
+    const lMap = (localDel && localDel[b]) || {};
+    const merged = {};
+    new Set([...Object.keys(rMap), ...Object.keys(lMap)]).forEach(k => {
+      const rTs = String(rMap[k] || "");
+      const lTs = String(lMap[k] || "");
+      merged[k] = lTs >= rTs ? lTs : rTs;
+    });
+    out[b] = merged;
+  });
+  return out;
+}
+
+function getItemTimestamp(obj) {
+  if (!obj || typeof obj !== "object") return "";
+  return String(obj.updatedAt || obj.finishedAt || obj.savedAt || obj.savedDate || "");
+}
+
+function mergeSessions(remoteSessions, localSessions, deletedSessions = {}, preferLocalOnTie = false) {
   const out = {};
   const keys = new Set([
     ...Object.keys(remoteSessions || {}),
@@ -150,67 +174,117 @@ function mergeSessions(remoteSessions, localSessions) {
   keys.forEach(k => {
     const r = remoteSessions ? remoteSessions[k] : null;
     const l = localSessions ? localSessions[k] : null;
-    if (r && !l) { out[k] = Object.assign({}, r); return; }
-    if (l && !r) { out[k] = Object.assign({}, l); return; }
-    if (!r && !l) return;
+    const delTs = String(deletedSessions[k] || "");
+    const rValid = r && (!delTs || getItemTimestamp(r) > delTs) ? r : null;
+    const lValid = l && (!delTs || getItemTimestamp(l) > delTs) ? l : null;
+    if (rValid && !lValid) { out[k] = Object.assign({}, rValid); return; }
+    if (lValid && !rValid) { out[k] = Object.assign({}, lValid); return; }
+    if (!rValid && !lValid) return;
 
-    const rScore = sessionRichnessScore(r);
-    const lScore = sessionRichnessScore(l);
+    const rTs = getItemTimestamp(rValid);
+    const lTs = getItemTimestamp(lValid);
+    let primary = rValid;
+    let secondary = lValid;
 
-    let primary = r;
-    let secondary = l;
-    if (lScore > rScore) {
-      primary = l;
-      secondary = r;
-    } else if (lScore === rScore && l.finishedAt && r.finishedAt && String(l.finishedAt) > String(r.finishedAt)) {
-      primary = l;
-      secondary = r;
+    if (lTs && rTs && lTs !== rTs) {
+      if (lTs > rTs) { primary = lValid; secondary = rValid; }
+    } else if (lTs && !rTs) {
+      primary = lValid; secondary = rValid;
+    } else if (!lTs && rTs) {
+      primary = rValid; secondary = lValid;
+    } else {
+      const rScore = sessionRichnessScore(rValid);
+      const lScore = sessionRichnessScore(lValid);
+      if (lScore > rScore || (lScore === rScore && preferLocalOnTie)) {
+        primary = lValid;
+        secondary = rValid;
+      }
     }
 
     out[k] = {
       date: primary.date || secondary.date || "",
       startTime: primary.startTime || secondary.startTime || "",
       endTime: primary.endTime || secondary.endTime || "",
-      durationMin: primary.durationMin || secondary.durationMin || "",
+      durationMin: primary.durationMin !== "" && primary.durationMin !== undefined ? primary.durationMin : (secondary.durationMin || ""),
       elapsedSec: Math.max(Number(primary.elapsedSec) || 0, Number(secondary.elapsedSec) || 0),
       timerRunning: Boolean(primary.timerRunning),
       timerStartedAt: primary.timerStartedAt || 0,
-      finished: Boolean(primary.finished || secondary.finished),
-      finishedAt: primary.finishedAt || secondary.finishedAt || ""
+      finished: primary.updatedAt && secondary.updatedAt ? Boolean(primary.finished) : Boolean(primary.finished || secondary.finished),
+      finishedAt: primary.finishedAt || secondary.finishedAt || "",
+      updatedAt: getItemTimestamp(primary) || getItemTimestamp(secondary) || ""
     };
   });
   return out;
 }
 
-function mergeLogs(remoteLogs, localLogs) {
+function mergeLogs(remoteLogs, localLogs, deletedSessions = {}, preferLocalOnTie = false) {
   const out = {};
   const keys = new Set([
     ...Object.keys(remoteLogs || {}),
     ...Object.keys(localLogs || {})
   ]);
   keys.forEach(k => {
+    const sessMatch = k.match(/^(w\d+_(?:seg|ter|qui|sex))_/);
+    const delSessTs = sessMatch ? String(deletedSessions[sessMatch[1]] || "") : "";
     const r = remoteLogs ? remoteLogs[k] : null;
     const l = localLogs ? localLogs[k] : null;
-    if (r && !l) { out[k] = Object.assign({}, r); return; }
-    if (l && !r) { out[k] = Object.assign({}, l); return; }
-    if (!r && !l) return;
+    const rValid = r && (!delSessTs || getItemTimestamp(r) > delSessTs) ? r : null;
+    const lValid = l && (!delSessTs || getItemTimestamp(l) > delSessTs) ? l : null;
+    if (rValid && !lValid) { out[k] = Object.assign({}, rValid); return; }
+    if (lValid && !rValid) { out[k] = Object.assign({}, lValid); return; }
+    if (!rValid && !lValid) return;
 
-    const rFilled = (r.done ? 10 : 0) + (r.weight ? 2 : 0) + (r.reps ? 1 : 0);
-    const lFilled = (l.done ? 10 : 0) + (l.weight ? 2 : 0) + (l.reps ? 1 : 0);
-    out[k] = lFilled > rFilled ? Object.assign({}, r, l) : Object.assign({}, l, r);
+    const rTs = getItemTimestamp(rValid);
+    const lTs = getItemTimestamp(lValid);
+    if (lTs && rTs && lTs !== rTs) {
+      out[k] = lTs > rTs ? Object.assign({}, rValid, lValid) : Object.assign({}, lValid, rValid);
+      return;
+    }
+    if (lTs && !rTs) {
+      out[k] = Object.assign({}, rValid, lValid);
+      return;
+    }
+    if (rTs && !lTs) {
+      out[k] = Object.assign({}, lValid, rValid);
+      return;
+    }
+
+    const rFilled = (rValid.done ? 10 : 0) + (rValid.weight ? 2 : 0) + (rValid.reps ? 1 : 0);
+    const lFilled = (lValid.done ? 10 : 0) + (lValid.weight ? 2 : 0) + (lValid.reps ? 1 : 0);
+    const useLocal = lFilled > rFilled || (lFilled === rFilled && preferLocalOnTie);
+    out[k] = useLocal ? Object.assign({}, rValid, lValid) : Object.assign({}, lValid, rValid);
   });
   return out;
 }
 
-function mergeArrayByKey(remoteArr, localArr, keyFn) {
+function mergeArrayByKey(remoteArr, localArr, keyFn, deletedBucket = {}, preferLocalOnTie = false) {
   const map = new Map();
-  (Array.isArray(localArr) ? localArr : []).forEach(item => {
-    if (item) map.set(keyFn(item), item);
-  });
-  (Array.isArray(remoteArr) ? remoteArr : []).forEach(item => {
-    if (item) map.set(keyFn(item), item);
-  });
-  return Array.from(map.values());
+  const putItem = (item, isLocal) => {
+    if (!item) return;
+    const key = String(keyFn(item));
+    const delTs = String(deletedBucket[key] || "");
+    const itemTs = getItemTimestamp(item);
+    if (delTs && (!itemTs || itemTs <= delTs)) return;
+    const existing = map.get(key);
+    if (!existing) {
+      map.set(key, { item, isLocal, ts: itemTs });
+      return;
+    }
+    if (itemTs && existing.ts && itemTs !== existing.ts) {
+      if (itemTs > existing.ts) map.set(key, { item, isLocal, ts: itemTs });
+    } else if (itemTs && !existing.ts) {
+      map.set(key, { item, isLocal, ts: itemTs });
+    } else if (!itemTs && existing.ts) {
+      return;
+    } else if (isLocal && preferLocalOnTie) {
+      map.set(key, { item, isLocal, ts: itemTs });
+    } else if (!isLocal && !preferLocalOnTie) {
+      map.set(key, { item, isLocal, ts: itemTs });
+    }
+  };
+  (Array.isArray(localArr) ? localArr : []).forEach(it => putItem(it, true));
+  (Array.isArray(remoteArr) ? remoteArr : []).forEach(it => putItem(it, false));
+  return Array.from(map.values()).map(v => v.item);
 }
 
 export function scheduleBackgroundBackup() {
@@ -244,11 +318,21 @@ export async function autoSyncFromSheetsOnLoad() {
     if (data.status === "ok") {
       let updated = false;
       if (data.state && typeof data.state === "object") {
-        // Mescla inteligente: sessões finalizadas e séries preenchidas na nuvem nunca são sobrescritas por objetos locais vazios
-        appState.logs = mergeLogs(data.state.logs, appState.logs);
-        appState.sessions = mergeSessions(data.state.sessions, appState.sessions);
-        appState.selectedEquip = Object.assign({}, appState.selectedEquip || {}, data.state.selectedEquip || {});
-        appState.gameWarmupDone = Object.assign({}, appState.gameWarmupDone || {}, data.state.gameWarmupDone || {});
+        const remoteStateTs = String(data.state.stateUpdatedAt || "");
+        const localStateTs = String(appState.stateUpdatedAt || "");
+        const preferLocalOnTie = Boolean(localStateTs && (!remoteStateTs || localStateTs >= remoteStateTs));
+        const mergedDel = mergeDeletedMap(data.state.deletedKeys, appState.deletedKeys);
+        appState.deletedKeys = mergedDel;
+
+        // Mescla inteligente com timestamps e tombstones: edições mais novas e exclusões são preservadas
+        appState.logs = mergeLogs(data.state.logs, appState.logs, mergedDel.sessions, preferLocalOnTie);
+        appState.sessions = mergeSessions(data.state.sessions, appState.sessions, mergedDel.sessions, preferLocalOnTie);
+        appState.selectedEquip = preferLocalOnTie
+          ? Object.assign({}, data.state.selectedEquip || {}, appState.selectedEquip || {})
+          : Object.assign({}, appState.selectedEquip || {}, data.state.selectedEquip || {});
+        appState.gameWarmupDone = preferLocalOnTie
+          ? Object.assign({}, data.state.gameWarmupDone || {}, appState.gameWarmupDone || {})
+          : Object.assign({}, appState.gameWarmupDone || {}, data.state.gameWarmupDone || {});
         if (data.state.exerciseNotes && typeof data.state.exerciseNotes === "object") {
           appState.exerciseNotes = Object.assign({}, data.state.exerciseNotes, appState.exerciseNotes || {});
           Object.keys(data.state.exerciseNotes).forEach(nk => {
@@ -262,6 +346,10 @@ export async function autoSyncFromSheetsOnLoad() {
         if (data.state.cardioLogs && typeof data.state.cardioLogs === "object") {
           appState.cardioLogs = Object.assign({}, data.state.cardioLogs, appState.cardioLogs || {});
           Object.keys(data.state.cardioLogs).forEach(ck => {
+            if (mergedDel.sessions[ck] && getItemTimestamp(data.state.cardioLogs[ck]) <= mergedDel.sessions[ck]) {
+              delete appState.cardioLogs[ck];
+              return;
+            }
             const rc = data.state.cardioLogs[ck];
             const lc = appState.cardioLogs[ck];
             if (rc && (!lc || (rc.updatedAt && (!lc.updatedAt || rc.updatedAt > lc.updatedAt)))) {
@@ -271,6 +359,7 @@ export async function autoSyncFromSheetsOnLoad() {
         }
         if (data.state.fatigue) {
           Object.keys(data.state.fatigue).forEach(k => {
+            if (mergedDel.fatigueHistory[k] && getItemTimestamp(data.state.fatigue[k]) <= mergedDel.fatigueHistory[k]) return;
             const rf = data.state.fatigue[k];
             const lf = appState.fatigue[k];
             const rTs = String((rf && (rf.savedAt || rf.savedDate)) || "");
@@ -280,18 +369,22 @@ export async function autoSyncFromSheetsOnLoad() {
             }
           });
         }
-        if (Array.isArray(data.state.fatigueHistory) && data.state.fatigueHistory.length > 0) {
+        if (Array.isArray(data.state.fatigueHistory) || Array.isArray(appState.fatigueHistory)) {
           appState.fatigueHistory = mergeArrayByKey(
-            data.state.fatigueHistory,
-            appState.fatigueHistory,
-            it => it.id || `${it.date}_${it.day || ""}`
+            data.state.fatigueHistory || [],
+            appState.fatigueHistory || [],
+            it => it.id || `${it.date}_${it.day || ""}`,
+            mergedDel.fatigueHistory,
+            preferLocalOnTie
           ).sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")));
         }
-        if (Array.isArray(data.state.bodyMetrics) && data.state.bodyMetrics.length > 0) {
+        if (Array.isArray(data.state.bodyMetrics) || Array.isArray(appState.bodyMetrics)) {
           appState.bodyMetrics = mergeArrayByKey(
-            data.state.bodyMetrics,
-            appState.bodyMetrics,
-            it => it.id || it.date
+            data.state.bodyMetrics || [],
+            appState.bodyMetrics || [],
+            it => it.id || it.date,
+            mergedDel.bodyMetrics,
+            preferLocalOnTie
           ).sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")));
         }
         if (data.state.bodyProfile && data.state.bodyProfile.heightCm && !appState.bodyProfile.heightCm) {
@@ -301,12 +394,23 @@ export async function autoSyncFromSheetsOnLoad() {
           ["seg", "ter", "qui", "sex"].forEach(d => {
             const remList = data.state.customExercises[d] || [];
             const locList = (appState.customExercises && appState.customExercises[d]) || [];
-            if (remList.length > 0) {
-              appState.customExercises[d] = mergeArrayByKey(remList, locList, ex => ex.id);
-            }
+            appState.customExercises[d] = mergeArrayByKey(
+              remList,
+              locList,
+              ex => ex.id,
+              mergedDel.customExercises,
+              preferLocalOnTie
+            );
           });
         }
-        if (Array.isArray(data.state.deletedExerciseIds) && data.state.deletedExerciseIds.length > 0) {
+        const localRestoreAt = String(appState.restoredDefaultAt || "");
+        const remoteRestoreAt = String(data.state.restoredDefaultAt || "");
+        if (localRestoreAt && localRestoreAt > remoteRestoreAt && localRestoreAt > remoteStateTs) {
+          // Restauração local dos exercícios padrão é mais recente que o snapshot remoto
+        } else if (remoteRestoreAt && remoteRestoreAt > localRestoreAt && remoteRestoreAt > localStateTs) {
+          appState.deletedExerciseIds = Array.isArray(data.state.deletedExerciseIds) ? [...data.state.deletedExerciseIds] : [];
+          appState.restoredDefaultAt = remoteRestoreAt;
+        } else if (Array.isArray(data.state.deletedExerciseIds) && data.state.deletedExerciseIds.length > 0) {
           appState.deletedExerciseIds = Array.from(new Set([
             ...(appState.deletedExerciseIds || []),
             ...data.state.deletedExerciseIds
@@ -318,6 +422,7 @@ export async function autoSyncFromSheetsOnLoad() {
         importSheetHistoryRows(data.historyRows);
         updated = true;
       }
+      normalizeAppState({ preserveScriptUrl: url });
       migrateLegacyWeeksByDate();
       if (updated) {
         saveState(false);
@@ -355,6 +460,7 @@ export async function autoSyncFromSheetsOnLoad() {
 
 export function importSheetHistoryRows(rows) {
   const dayMap = { "SEGUNDA": "seg", "TERCA": "ter", "TERÇA": "ter", "QUINTA": "qui", "SEXTA": "sex" };
+  const deletedSessions = (appState.deletedKeys && appState.deletedKeys.sessions) || {};
   rows.forEach(r => {
     const rawDay = String(r.day || "").toUpperCase();
     let dKey = null;
@@ -377,6 +483,9 @@ export function importSheetHistoryRows(rows) {
     }
     if (w < 1 || w > 53) return;
 
+    const sKey = getSessionKey(w, dKey);
+    if (deletedSessions[sKey]) return;
+
     const sess = ensureSessionObj(w, dKey);
     if (!sess.date && isoDate) sess.date = isoDate;
     if (rawDay.includes("FINALIZADO")) sess.finished = true;
@@ -398,8 +507,16 @@ export function importSheetHistoryRows(rows) {
     const exName = String(r.exercise || "").trim();
     const setNum = Number(r.set) || 0;
     const weightStr = String(r.weight || "");
-    if (exName && setNum > 0 && weightStr && weightStr !== "Mobilidade" && exName !== "Resumo da Sessão") {
-      const exMatch = getDayExercises(dKey).find(e => e.sheetName === exName || exName.includes(e.sheetName));
+    if (
+      exName &&
+      setNum > 0 &&
+      weightStr &&
+      weightStr !== "Mobilidade" &&
+      exName !== "Resumo da Sessão" &&
+      !exName.startsWith("Cardio")
+    ) {
+      const dayExs = getDayExercises(dKey);
+      const exMatch = dayExs.find(e => e.sheetName === exName) || dayExs.find(e => exName.includes(e.sheetName));
       if (exMatch) {
         const wNumMatch = weightStr.match(/^([\d.,]+)/);
         const wNum = wNumMatch ? wNumMatch[1].replace(",", ".") : "";
@@ -428,6 +545,7 @@ export async function confirmResetAll() {
   const badge = document.getElementById("syncBadge");
   if (badge) badge.textContent = "⏳ Zerando...";
 
+  stopWorkoutIntervalLoop();
   appState.logs = {};
   appState.sessions = {};
   appState.gameWarmupDone = {};
@@ -435,6 +553,7 @@ export async function confirmResetAll() {
   appState.cardioLogs = {};
   appState.fatigue = {};
   appState.fatigueHistory = [];
+  appState.deletedKeys = { sessions: {}, bodyMetrics: {}, fatigueHistory: {}, customExercises: {} };
   clearOfflineSyncPending();
   ensureFatigueObj(appState.currentWeek, appState.fatigueContextDay);
   saveState(false);
@@ -444,17 +563,27 @@ export async function confirmResetAll() {
   renderGameWarmup();
 
   try {
-    await fetch(url, {
+    const res = await fetch(url, {
       method: "POST",
       headers: { "Content-Type": "text/plain;charset=utf-8" },
       body: JSON.stringify({ action: "resetAll", state: appState })
     });
-    if (badge) {
-      badge.textContent = "✅ Tudo Zerado";
-      badge.style.borderColor = "#10b981";
-      badge.style.color = "#34d399";
+    const data = res.ok ? await res.json().catch(() => null) : null;
+    if (data && data.status === "ok") {
+      if (badge) {
+        badge.textContent = "✅ Tudo Zerado";
+        badge.style.borderColor = "#10b981";
+        badge.style.color = "#34d399";
+      }
+      showToast("🧹 App e planilha zerados com sucesso!");
+    } else {
+      if (badge) {
+        badge.textContent = "⚠️ Zerado Local (Erro Planilha)";
+        badge.style.borderColor = "#f59e0b";
+        badge.style.color = "#fde68a";
+      }
+      showToast("⚠️ Zerado no aparelho, mas a planilha retornou erro. Verifique o Apps Script.");
     }
-    showToast("🧹 App e planilha zerados com sucesso!");
   } catch (e) {
     if (badge) badge.textContent = "💾 App Zerado (Local)";
     showToast("🧹 App zerado localmente. Verifique a conexão com o Apps Script.");
@@ -462,7 +591,7 @@ export async function confirmResetAll() {
 }
 
 
-export function copyUpdatedAppsScript() {
+export async function copyUpdatedAppsScript() {
   const code = `const HISTORICO_SHEET_NAME = 'Historico_App';
 const SNAPSHOT_COL = 26; // Coluna Z
 const SNAPSHOT_CHUNK_SIZE = 45000;
@@ -490,6 +619,19 @@ function writeSnapshotState_(histSheet, stateObj) {
   if (chunks.length > 0) {
     histSheet.getRange(1, SNAPSHOT_COL, chunks.length, 1).setValues(chunks);
   }
+}
+
+function normalizeDateCell_(v) {
+  if (!v) return '';
+  if (Object.prototype.toString.call(v) === '[object Date]' && !isNaN(v.getTime())) {
+    return Utilities.formatDate(v, Session.getScriptTimeZone(), 'yyyy-MM-dd');
+  }
+  const s = String(v);
+  const mIso = s.match(/(\\d{4}-\\d{2}-\\d{2})/);
+  if (mIso) return mIso[1];
+  const mBr = s.match(/(\\d{2})\\/(\\d{2})\\/(\\d{4})/);
+  if (mBr) return mBr[3] + '-' + mBr[2] + '-' + mBr[1];
+  return s.slice(0, 10);
 }
 
 function doGet(e) {
@@ -539,6 +681,10 @@ function doPost(e) {
 
     const explicitRows = payload.rows || [];
     if (Array.isArray(explicitRows) && explicitRows.length > 0) {
+      const targetWeek = String(payload.week || explicitRows[0].week || '');
+      const targetDate = normalizeDateCell_(payload.sessionDate || explicitRows[0].date || '');
+      const targetDayBase = String(payload.day || explicitRows[0].day || '').split('[')[0].trim().toUpperCase();
+
       const valuesToAppend = explicitRows.map(function(item) {
         return [
           item.date || dataFormatada, item.week || payload.week || 1, item.day || payload.day || '-',
@@ -546,7 +692,26 @@ function doPost(e) {
           item.weight || '-', item.reps || '-', item.rir || '-', item.notes || '-'
         ];
       });
-      histSheet.getRange(histSheet.getLastRow() + 1, 1, valuesToAppend.length, 10).setValues(valuesToAppend);
+
+      // Substitui linhas anteriores da mesma sessao (Semana + Dia + Data) para evitar duplicacao ao re-sincronizar
+      const lastRow = histSheet.getLastRow();
+      let keptRows = [];
+      if (lastRow > 1) {
+        const existing = histSheet.getRange(2, 1, lastRow - 1, 10).getValues();
+        keptRows = existing.filter(function(r) {
+          if (!r[0] && !r[2]) return false;
+          const rWeek = String(r[1] || '');
+          const rDayBase = String(r[2] || '').split('[')[0].trim().toUpperCase();
+          const rDate = normalizeDateCell_(r[0]);
+          const sameSession = targetWeek && targetDayBase && rWeek === targetWeek && rDayBase === targetDayBase && (!targetDate || !rDate || rDate === targetDate);
+          return !sameSession;
+        });
+      }
+      const finalRows = keptRows.concat(valuesToAppend);
+      if (lastRow > 1) histSheet.getRange(2, 1, lastRow - 1, 10).clearContent();
+      if (finalRows.length > 0) {
+        histSheet.getRange(2, 1, finalRows.length, 10).setValues(finalRows);
+      }
     }
     return ContentService.createTextOutput(JSON.stringify({ status: 'ok', timestamp: dataFormatada })).setMimeType(ContentService.MimeType.JSON);
   } catch (error) {
@@ -567,17 +732,10 @@ function getOrCreateHistorySheet_(ss) {
   }
   return sheet;
 }`;
-  try {
-    navigator.clipboard.writeText(code);
-  } catch (e) {
-    const ta = document.createElement("textarea");
-    ta.value = code;
-    document.body.appendChild(ta);
-    ta.select();
-    document.execCommand("copy");
-    document.body.removeChild(ta);
-  }
-  showToast("📋 Código do Apps Script (com suporte a backup ilimitado em Z1:Z100) copiado!");
+  const copied = await copyTextToClipboard(code);
+  showToast(copied
+    ? "📋 Código do Apps Script (anti-duplicação + backup Z1:Z100) copiado!"
+    : "⚠️ Não foi possível copiar automaticamente. Tente novamente.");
 }
 
 
@@ -603,7 +761,7 @@ export async function syncStateBackupInBackground(showFeedback = false) {
       body: JSON.stringify({ week: appState.currentWeek, rows: [], state: appState })
     });
     const data = await res.json();
-      if (data.status === "ok") {
+    if (data.status === "ok") {
       pendingCloudBackup = false;
       const pend = readOfflineSyncPending();
       if (pend && (!pend.finishPayloads || pend.finishPayloads.length === 0)) clearOfflineSyncPending();
@@ -655,6 +813,7 @@ export async function syncToSheets() {
     sess.timerRunning = false;
     sess.timerStartedAt = 0;
   }
+  stopWorkoutIntervalLoop();
   sess.date = document.getElementById("sessionDateInput").value || sess.date || getTodayIso();
   sess.startTime = document.getElementById("sessionTimeInput").value || sess.startTime || getNowTimeStr();
   sess.endTime = getNowTimeStr();
@@ -664,8 +823,10 @@ export async function syncToSheets() {
   else if (sess.elapsedSec > 0) sess.durationMin = Math.max(1, Math.round(sess.elapsedSec / 60));
   else if (!sess.durationMin) sess.durationMin = 50;
 
+  const nowIso = new Date().toISOString();
   sess.finished = true;
-  sess.finishedAt = new Date().toISOString();
+  sess.finishedAt = nowIso;
+  sess.updatedAt = nowIso;
 
   saveState(false);
   renderAll();
@@ -687,7 +848,7 @@ export async function syncToSheets() {
       getOptionsForEx(ex).forEach(opt => {
         for (let s = 1; s <= 3; s++) {
           const entry = appState.logs[getLogKey(appState.currentWeek, appState.currentDay, ex.id, opt.id, s)];
-          if (entry && entry.done) {
+          if (entry && entry.done === true) {
             rows.push({
               week: appState.currentWeek,
               day: dayObj.name + " [DIA FINALIZADO]",
@@ -712,7 +873,7 @@ export async function syncToSheets() {
     const activeOpt = effCfg.activeOpt;
     for (let s = 1; s <= effCfg.effectiveSets; s++) {
       const entry = appState.logs[getLogKey(appState.currentWeek, appState.currentDay, ex.id, activeOpt.id, s)];
-      if (entry && (entry.weight || entry.reps || entry.done)) {
+      if (entry && entry.done === true) {
         rows.push({
           week: appState.currentWeek,
           day: dayObj.name + " [DIA FINALIZADO]",
@@ -766,6 +927,7 @@ export async function syncToSheets() {
   }
 
   const finishPayload = {
+    sessionKey: getSessionKey(appState.currentWeek, appState.currentDay),
     week: appState.currentWeek, day: dayObj.name, dayStatus: "DIA FINALIZADO",
     sessionDate: sess.date, sessionStartTime: sess.startTime, sessionEndTime: sess.endTime, sessionDurationMin: sess.durationMin,
     lombarMode: appState.lombarSafe, rows, fatigue: f
@@ -818,20 +980,28 @@ export async function pingSheets() {
 export async function restoreFromSheets() {
   const el = document.getElementById("pingStatus");
   if (el) el.textContent = "⏳ Buscando backup (Z1)...";
+  const currentUrl = appState.scriptUrl || DEFAULT_SCRIPT_URL;
   try {
-    const res = await fetch(buildNoCacheUrl(appState.scriptUrl || DEFAULT_SCRIPT_URL), { cache: "no-store" });
+    const res = await fetch(buildNoCacheUrl(currentUrl), { cache: "no-store" });
     const data = await res.json();
     if (data.status === "ok" && data.state) {
       Object.assign(appState, data.state);
+      appState.scriptUrl = currentUrl;
       appState.currentWeek = getIsoWeekNumber(new Date());
+      normalizeAppState({ preserveScriptUrl: currentUrl });
       if (Array.isArray(data.historyRows) && data.historyRows.length > 0) {
         importSheetHistoryRows(data.historyRows);
       }
       migrateLegacyWeeksByDate();
+      const scriptInput = document.getElementById("scriptUrlInput");
+      if (scriptInput) scriptInput.value = appState.scriptUrl;
       saveState(false);
       renderAll();
       renderGameWarmup();
       renderSheetsManager();
+      renderPerformanceTab();
+      renderBodyTab();
+      renderCalendarModal();
       if (el) el.textContent = "✅ Backup restaurado com sucesso!";
     } else if (el) {
       el.textContent = "ℹ️ Nenhum backup encontrado em Z1.";
@@ -868,6 +1038,7 @@ export function exportLocalBackupJson() {
 export function importLocalBackupJson(inputEl) {
   const file = inputEl && inputEl.files && inputEl.files[0];
   if (!file) return;
+  const currentUrl = appState.scriptUrl || DEFAULT_SCRIPT_URL;
   const reader = new FileReader();
   reader.onload = () => {
     try {
@@ -877,18 +1048,20 @@ export function importLocalBackupJson(inputEl) {
         showToast("⚠️ Arquivo JSON inválido para o App de Treino.");
         return;
       }
-      if (!window.confirm("Restaurar este backup JSON? Ele vai mesclar/substituir os dados atuais no aparelho.")) return;
+      if (!window.confirm("Restaurar este backup JSON? Ele vai substituir os dados atuais no aparelho.")) return;
       Object.assign(appState, importedState);
-      if (!appState.exerciseNotes) appState.exerciseNotes = {};
-      if (!appState.cardioLogs) appState.cardioLogs = {};
-      if (!appState.customExercises) appState.customExercises = { seg: [], ter: [], qui: [], sex: [] };
+      appState.scriptUrl = currentUrl;
+      normalizeAppState({ preserveScriptUrl: currentUrl });
       migrateLegacyWeeksByDate();
+      const scriptInput = document.getElementById("scriptUrlInput");
+      if (scriptInput) scriptInput.value = appState.scriptUrl;
       saveState(true);
       renderAll();
       renderGameWarmup();
       renderSheetsManager();
       renderPerformanceTab();
       renderBodyTab();
+      renderCalendarModal();
       showToast("✅ Backup JSON restaurado com sucesso!");
     } catch (_) {
       showToast("❌ Erro ao ler arquivo JSON. Verifique o arquivo.");
@@ -900,7 +1073,7 @@ export function importLocalBackupJson(inputEl) {
 }
 
 
-export function copyWhatsappSummary() {
+export async function copyWhatsappSummary() {
   const dayObj = WORKOUT_DB[appState.currentDay];
   const sess = ensureSessionObj(appState.currentWeek, appState.currentDay);
   let txt = `*${dayObj.name} - S${appState.currentWeek}*\n`;
@@ -926,7 +1099,7 @@ export function copyWhatsappSummary() {
     const setsArr = [];
     for (let s = 1; s <= effCfg.effectiveSets; s++) {
       const entry = appState.logs[getLogKey(appState.currentWeek, appState.currentDay, ex.id, activeOpt.id, s)];
-      if (entry && (entry.weight || entry.reps || entry.done)) setsArr.push(`${entry.weight || 0}kg × ${entry.reps || ex.reps}`);
+      if (entry && entry.done === true) setsArr.push(`${entry.weight || 0}kg × ${entry.reps || ex.reps}`);
     }
     if (setsArr.length) {
       txt += `• *${activeOpt.label}:* ${setsArr.join(" | ")}\n`;
@@ -947,15 +1120,6 @@ export function copyWhatsappSummary() {
     if (cardio.notes && cardio.notes.trim()) txt += `  _Obs: ${cardio.notes.trim()}_\n`;
   }
 
-  try {
-    navigator.clipboard.writeText(txt);
-  } catch (e) {
-    const ta = document.createElement("textarea");
-    ta.value = txt;
-    document.body.appendChild(ta);
-    ta.select();
-    document.execCommand("copy");
-    document.body.removeChild(ta);
-  }
-  showToast("📋 Resumo completo copiado para o WhatsApp!");
+  const copied = await copyTextToClipboard(txt);
+  showToast(copied ? "📋 Resumo completo copiado para o WhatsApp!" : "⚠️ Não foi possível copiar o resumo.");
 }

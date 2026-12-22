@@ -44,6 +44,35 @@ export function escapeHtml(str) {
     .replace(/>/g, "&gt;");
 }
 
+function fallbackExecCopy(text) {
+  const ta = document.createElement("textarea");
+  ta.value = String(text ?? "");
+  ta.setAttribute("readonly", "");
+  ta.style.position = "fixed";
+  ta.style.opacity = "0";
+  ta.style.left = "-9999px";
+  document.body.appendChild(ta);
+  ta.select();
+  ta.setSelectionRange(0, ta.value.length);
+  let ok = false;
+  try { ok = document.execCommand("copy"); } catch (_) {}
+  document.body.removeChild(ta);
+  return ok;
+}
+
+export async function copyTextToClipboard(text) {
+  const payload = String(text ?? "");
+  if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+    try {
+      await navigator.clipboard.writeText(payload);
+      return true;
+    } catch (_) {
+      return fallbackExecCopy(payload);
+    }
+  }
+  return fallbackExecCopy(payload);
+}
+
 export const CURRENT_CAL_WEEK = getIsoWeekNumber(new Date());
 export const CURRENT_CAL_YEAR = getIsoWeekYear(new Date());
 
@@ -64,12 +93,74 @@ export const appState = {
   cardioLogs: {},
   customExercises: { seg: [], ter: [], qui: [], sex: [] },
   deletedExerciseIds: [],
+  deletedKeys: { sessions: {}, bodyMetrics: {}, fatigueHistory: {}, customExercises: {} },
+  restoredDefaultAt: "",
+  stateUpdatedAt: "",
   fatigueContextDay: "seg",
   fatigueHistory: [],
   bodyProfile: { heightCm: "" },
   bodyMetrics: [],
   fatigue: {}
 };
+
+export function normalizeAppState({ preserveScriptUrl = "" } = {}) {
+  if (appState.keepScreenOn === undefined) appState.keepScreenOn = true;
+  if (appState.lombarSafe === undefined) appState.lombarSafe = true;
+  if (!appState.lombarPattern) appState.lombarPattern = "Flexão/Cisalhamento";
+  if (!appState.gameWarmupFilter) appState.gameWarmupFilter = "qui22";
+  if (!appState.selectedEquip || typeof appState.selectedEquip !== "object") appState.selectedEquip = {};
+  if (!appState.logs || typeof appState.logs !== "object") appState.logs = {};
+  if (!appState.sessions || typeof appState.sessions !== "object") appState.sessions = {};
+  if (!appState.gameWarmupDone || typeof appState.gameWarmupDone !== "object") appState.gameWarmupDone = {};
+  if (!appState.exerciseNotes || typeof appState.exerciseNotes !== "object") appState.exerciseNotes = {};
+  if (!appState.cardioLogs || typeof appState.cardioLogs !== "object") appState.cardioLogs = {};
+  if (!appState.customExercises || typeof appState.customExercises !== "object") {
+    appState.customExercises = { seg: [], ter: [], qui: [], sex: [] };
+  }
+  ["seg", "ter", "qui", "sex"].forEach(d => {
+    if (!Array.isArray(appState.customExercises[d])) appState.customExercises[d] = [];
+  });
+  if (!Array.isArray(appState.deletedExerciseIds)) appState.deletedExerciseIds = [];
+  if (!appState.deletedKeys || typeof appState.deletedKeys !== "object") {
+    appState.deletedKeys = { sessions: {}, bodyMetrics: {}, fatigueHistory: {}, customExercises: {} };
+  }
+  ["sessions", "bodyMetrics", "fatigueHistory", "customExercises"].forEach(b => {
+    if (!appState.deletedKeys[b] || typeof appState.deletedKeys[b] !== "object") appState.deletedKeys[b] = {};
+  });
+  if (!appState.fatigue || typeof appState.fatigue !== "object") appState.fatigue = {};
+  if (!Array.isArray(appState.fatigueHistory)) appState.fatigueHistory = [];
+  if (!appState.bodyProfile || typeof appState.bodyProfile !== "object") appState.bodyProfile = { heightCm: "" };
+  if (!Array.isArray(appState.bodyMetrics)) appState.bodyMetrics = [];
+  if (!WORKOUT_DB[appState.currentDay]) appState.currentDay = "seg";
+  const wNum = Number(appState.currentWeek);
+  if (!wNum || wNum < 1 || wNum > 53) appState.currentWeek = getIsoWeekNumber(new Date());
+  if (appState.fatigueContextDay !== "seg" && appState.fatigueContextDay !== "sex") {
+    appState.fatigueContextDay = (appState.currentDay === "sex") ? "sex" : "seg";
+  }
+  if (preserveScriptUrl && (!appState.scriptUrl || typeof appState.scriptUrl !== "string" || !appState.scriptUrl.startsWith("http"))) {
+    appState.scriptUrl = preserveScriptUrl;
+  }
+  if (!appState.scriptUrl || typeof appState.scriptUrl !== "string" || !appState.scriptUrl.startsWith("http")) {
+    appState.scriptUrl = DEFAULT_SCRIPT_URL;
+  }
+}
+
+export function recordDeletedKey(bucket, key) {
+  if (!bucket || !key) return;
+  if (!appState.deletedKeys || typeof appState.deletedKeys !== "object") {
+    appState.deletedKeys = { sessions: {}, bodyMetrics: {}, fatigueHistory: {}, customExercises: {} };
+  }
+  if (!appState.deletedKeys[bucket] || typeof appState.deletedKeys[bucket] !== "object") {
+    appState.deletedKeys[bucket] = {};
+  }
+  appState.deletedKeys[bucket][String(key)] = new Date().toISOString();
+}
+
+export function clearDeletedKey(bucket, key) {
+  if (appState.deletedKeys && appState.deletedKeys[bucket] && key in appState.deletedKeys[bucket]) {
+    delete appState.deletedKeys[bucket][key];
+  }
+}
 
 
 export function getFatigueKey(week, dayKey) {
@@ -136,10 +227,19 @@ export function computeReadinessProfile(week, workoutDay) {
   let forceExtIso = false;
   let forceLombarSafe = false;
 
+  const raiseLevel = (next) => {
+    const rank = { green: 0, yellow: 1, red: 2 };
+    if ((rank[next] || 0) > (rank[level] || 0)) level = next;
+  };
+  const raiseRir = (nextRir) => {
+    if (rirOverride === "3") return;
+    rirOverride = nextRir;
+  };
+
   if (f.redFlag) {
-    level = "red";
+    raiseLevel("red");
     forceLombarSafe = true;
-    rirOverride = "3";
+    raiseRir("3");
     posteriorSetDelta = -1;
     reasons.push("🚨 Red Flag Lombar ativa: Lombar Safe forçado, RIR 3 e -1 série posterior (avalie com fisioterapeuta/médico).");
   }
@@ -155,36 +255,37 @@ export function computeReadinessProfile(week, workoutDay) {
   const hooper = (Number(f.hooperSleep) || 0) + (Number(f.hooperFatigue) || 0) + (Number(f.hooperStress) || 0) + (Number(f.hooperDoms) || 0);
   const tendonVal = Number(f.tendon) || 0;
   const domsVal = Number(f.hooperDoms) || 0;
-  const sleepHrs = f.sleep !== "" ? Number(f.sleep) : 7;
+  const hasSleep = f.sleep !== "" && f.sleep !== null && f.sleep !== undefined && !isNaN(Number(f.sleep));
+  const sleepHrs = hasSleep ? Number(f.sleep) : 7;
 
   if (tendonVal > 5 || (f.tendon24h === "Sim" && tendonVal >= 4) || hooper >= 22) {
-    level = "red";
-    rirOverride = "2-3";
+    raiseLevel("red");
+    raiseRir("2-3");
     posteriorSetDelta = -1;
     forceExtIso = true;
     forceLegUni = true;
     if (tendonVal > 5 || f.tendon24h === "Sim") reasons.push("🔴 Tendão sensível / piorou em 24h (Silbernagel): Extensora em Isometria 2×30s e redução de volume.");
-    if (hooper >= 22) reasons.push(`🔴 Hooper elevado (${hooper}/28): fadiga sistêmica alta — RIR 2-3 e volume reduzido.`);
+    if (hooper >= 22) reasons.push(`🔴 Hooper elevado (${hooper}/28): fadiga sistêmica alta — RIR ${rirOverride} e volume reduzido.`);
   } else {
     if (domsVal >= 5) {
-      level = "yellow";
+      raiseLevel("yellow");
       posteriorSetDelta = -1;
       reasons.push(`🟡 DOMS/Posteriores (${domsVal}/7): -1 série automática na cadeia posterior.`);
     }
     if (sleepHrs < 6 || hooper >= 16 || srpe >= 600) {
-      level = "yellow";
-      rirOverride = "2-3";
-      if (sleepHrs < 6) reasons.push(`🟡 Sono curto (${sleepHrs}h): RIR ajustado para 2-3.`);
-      if (hooper >= 16) reasons.push(`🟡 Hooper moderado (${hooper}/28): manter RIR 2-3.`);
-      if (srpe >= 600) reasons.push(`🟡 Jogo intenso (sRPE ${srpe} UA): manter RIR 2-3.`);
+      raiseLevel("yellow");
+      raiseRir("2-3");
+      if (sleepHrs < 6) reasons.push(`🟡 Sono curto (${sleepHrs}h): RIR ajustado para ${rirOverride}.`);
+      if (hooper >= 16) reasons.push(`🟡 Hooper moderado (${hooper}/28): manter RIR ${rirOverride}.`);
+      if (srpe >= 600) reasons.push(`🟡 Jogo intenso (sRPE ${srpe} UA): manter RIR ${rirOverride}.`);
     }
     if (tendonVal >= 4) {
-      level = "yellow";
+      raiseLevel("yellow");
       forceExtIso = true;
       reasons.push(`🟡 Tendão (${tendonVal}/10): Cadeira Extensora ajustada p/ Isometria 2×30s.`);
     }
     if (f.bulgaro === "Instável") {
-      level = "yellow";
+      raiseLevel("yellow");
       forceLegUni = true;
       reasons.push("🟡 Instabilidade unilateral: selecionado Leg Press 45° Unilateral na Sexta.");
     }
@@ -238,10 +339,21 @@ export function migrateLegacyWeeksByDate() {
 }
 
 
+let lastQuotaToastAt = 0;
+
 export function saveState(markPending = true) {
+  if (markPending) {
+    appState.stateUpdatedAt = new Date().toISOString();
+  }
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
-  } catch (e) {}
+  } catch (e) {
+    const now = Date.now();
+    if (now - lastQuotaToastAt > 10000) {
+      lastQuotaToastAt = now;
+      showToast("⚠️ Armazenamento local cheio! Exporte um Backup JSON na aba Planilha.");
+    }
+  }
   if (markPending) {
     const badge = document.getElementById("syncBadge");
     if (badge) {
@@ -285,6 +397,12 @@ export function formatDateBr(isoDate) {
 
 export function getSessionKey(week, day) {
   return `w${week}_${day}`;
+}
+
+
+export function getSessionObj(week, day) {
+  const k = getSessionKey(week, day);
+  return (appState.sessions && appState.sessions[k]) || null;
 }
 
 

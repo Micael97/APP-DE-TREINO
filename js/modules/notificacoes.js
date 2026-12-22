@@ -31,17 +31,6 @@ function scheduleAudioContextSuspend(delayMs = 1350) {
   }, delayMs);
 }
 
-// Mantido como stub exportado para compatibilidade caso algum módulo importe
-export function buildWavDataUri(samples, sampleRate) {
-  return "";
-}
-
-export function initAlarmAudioElements() {
-  // Não cria <audio> em loop para evitar roubar o foco de áudio (ducking) do Spotify/YouTube Music no fone
-  getOrCreateAudioContext();
-}
-
-
 export async function acquireWakeLock() {
   if (!appState.keepScreenOn) return;
   try {
@@ -56,8 +45,9 @@ export async function acquireWakeLock() {
 export function releaseWakeLock() {
   try {
     if (wakeLockSentinel) {
-      wakeLockSentinel.release();
+      const sentinel = wakeLockSentinel;
       wakeLockSentinel = null;
+      Promise.resolve(sentinel.release()).catch(() => {});
     }
   } catch (e) {}
 }
@@ -122,6 +112,8 @@ export function testAlarmSoundAndVibrate() {
 
 export async function dispatchSystemNotification(title, bodyText) {
   if (typeof Notification === "undefined" || Notification.permission !== "granted") return false;
+  // Quando a tela está visível, WebAudio toca sem baixar a música; quando bloqueada/ocultada, libera som nativo da notificação
+  const isSilent = typeof document !== "undefined" ? !document.hidden : true;
   try {
     if ("serviceWorker" in navigator) {
       const reg = await navigator.serviceWorker.getRegistration();
@@ -131,7 +123,7 @@ export async function dispatchSystemNotification(title, bodyText) {
           vibrate: [300, 120, 300, 120, 400],
           tag: "treino-rest-alarm",
           renotify: true,
-          silent: true
+          silent: isSilent
         });
         return true;
       }
@@ -141,7 +133,7 @@ export async function dispatchSystemNotification(title, bodyText) {
     new Notification(title, {
       body: bodyText,
       vibrate: [300, 120, 300, 120, 400],
-      silent: true
+      silent: isSilent
     });
     return true;
   } catch (e) {

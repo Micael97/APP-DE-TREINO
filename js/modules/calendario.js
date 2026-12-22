@@ -2,6 +2,7 @@
 import {
   appState,
   CURRENT_CAL_WEEK,
+  CURRENT_CAL_YEAR,
   getIsoWeekNumber,
   getIsoWeekFromIsoStr,
   getWeekSortScore,
@@ -10,6 +11,7 @@ import {
   formatDateBr,
   ensureSessionObj,
   ensureFatigueObj,
+  escapeHtml,
   saveState,
   showToast
 } from "../state.js";
@@ -145,28 +147,33 @@ export function selectCalendarDate(iso, dow, isFinished) {
   if (!box) return;
 
   const isoW = getIsoWeekFromIsoStr(iso);
+  const selectedYear = Number(String(iso).slice(0, 4)) || CURRENT_CAL_YEAR;
   const summaryLines = [];
 
   if (info.dayKey) {
     const sess = appState.sessions && appState.sessions[`w${isoW}_${info.dayKey}`];
     const m = calcDayMetrics(isoW, info.dayKey, "all");
-    if ((sess && sess.date === iso) || m.setsDone > 0) {
+    const dateMatches = Boolean(sess && sess.date === iso);
+    const undatedCurrentYear = Boolean((!sess || !sess.date) && selectedYear === CURRENT_CAL_YEAR && m.setsDone > 0);
+
+    if (dateMatches || undatedCurrentYear) {
       const parts = [];
       if (m.setsDone > 0) parts.push(`${m.setsDone} séries`);
       if (m.maxWeight > 0) parts.push(`Máx ${m.maxWeight}kg`);
       if (sess && sess.durationMin) parts.push(`${sess.durationMin} min`);
       if (parts.length) summaryLines.push(`🏋️ <b>Treino S${isoW}:</b> ${parts.join(" • ")}`);
-    }
-    const cardio = getCardioEntry(isoW, info.dayKey);
-    if (cardio && (cardio.done || Number(cardio.minutes) > 0)) {
-      const mach = getCardioMachineLabel(cardio.machine).split("(")[0].trim();
-      summaryLines.push(`🏃 <b>Cardio:</b> ${mach}${cardio.minutes ? ` • ${cardio.minutes} min` : ""}${cardio.stress ? ` • Estresse ${cardio.stress}/10` : ""}`);
+
+      const cardio = getCardioEntry(isoW, info.dayKey);
+      if (cardio && (cardio.done || Number(cardio.minutes) > 0)) {
+        const mach = escapeHtml(getCardioMachineLabel(cardio.machine).split("(")[0].trim());
+        summaryLines.push(`🏃 <b>Cardio:</b> ${mach}${cardio.minutes ? ` • ${escapeHtml(cardio.minutes)} min` : ""}${cardio.stress ? ` • Estresse ${escapeHtml(cardio.stress)}/10` : ""}`);
+      }
     }
   }
 
   const fatRec = (appState.fatigueHistory || []).find(f => f.date === iso);
   if (fatRec) {
-    summaryLines.push(`🔋 <b>Fadiga:</b> ${fatRec.gameStatus}${fatRec.srpe ? ` • sRPE ${fatRec.srpe} UA` : ""}${fatRec.hooper ? ` • Hooper ${fatRec.hooper}/28` : ""}`);
+    summaryLines.push(`🔋 <b>Fadiga:</b> ${escapeHtml(fatRec.gameStatus)}${fatRec.srpe ? ` • sRPE ${fatRec.srpe} UA` : ""}${fatRec.hooper ? ` • Hooper ${fatRec.hooper}/28` : ""}`);
   }
 
   const bodyRec = (appState.bodyMetrics || []).find(b => b.date === iso);
@@ -196,7 +203,7 @@ export function selectCalendarDate(iso, dow, isFinished) {
 export function openWorkoutFromCalendar(dayKey, isoDate) {
   appState.currentWeek = getIsoWeekFromIsoStr(isoDate);
   appState.currentDay = dayKey;
-  ensureFatigueObj(appState.currentWeek);
+  ensureFatigueObj(appState.currentWeek, dayKey);
   const sess = ensureSessionObj(appState.currentWeek, dayKey);
   if (!sess.date) sess.date = isoDate;
   saveState(false);

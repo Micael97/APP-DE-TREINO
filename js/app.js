@@ -6,6 +6,7 @@ import {
   getIsoWeekNumber,
   ensureFatigueObj,
   migrateLegacyWeeksByDate,
+  normalizeAppState,
   registerBackgroundBackupScheduler
 } from "./state.js";
 import {
@@ -42,7 +43,14 @@ import {
   openMuscleModalForDay,
   closeMuscleModal,
   openMuscleModalForWarmupItem,
-  openMuscleModalForWarmupProtocol
+  openMuscleModalForWarmupProtocol,
+  setMuscle3DView,
+  setHowToVisualMode,
+  toggleHowToVisualMode,
+  setHowToPhotoFrame,
+  stepHowToPhoto,
+  toggleHowToPhotoPlay,
+  fallbackHowToPhotoToSvg
 } from "./modules/anatomia.js";
 import {
   openCalendarModal,
@@ -71,6 +79,8 @@ import {
   onPerfPeriodChange,
   onPerfDateFilterInput,
   renderPerformanceTab,
+  setRadarMetricMode,
+  selectRadarAxis,
   openDeleteHistoryModal,
   closeDeleteHistoryModal,
   updateDelHistoryCount,
@@ -147,30 +157,14 @@ export function loadState() {
     if (saved) Object.assign(appState, JSON.parse(saved));
   } catch (e) {}
 
-  if (appState.keepScreenOn === undefined) appState.keepScreenOn = true;
-  if (!appState.selectedEquip) appState.selectedEquip = {};
-  if (!appState.logs) appState.logs = {};
-  if (!appState.sessions) appState.sessions = {};
-  if (!appState.gameWarmupDone) appState.gameWarmupDone = {};
-  if (!appState.exerciseNotes) appState.exerciseNotes = {};
-  if (!appState.cardioLogs) appState.cardioLogs = {};
-  if (!appState.customExercises) appState.customExercises = { seg: [], ter: [], qui: [], sex: [] };
-  if (!Array.isArray(appState.deletedExerciseIds)) appState.deletedExerciseIds = [];
-  if (!appState.fatigue) appState.fatigue = {};
+  normalizeAppState({ preserveScriptUrl: DEFAULT_SCRIPT_URL });
   // Sempre abre na semana real do calendário e no dia de treino de hoje (se Seg/Ter/Qui/Sex)
   appState.currentWeek = getIsoWeekNumber(new Date());
   const todayDowMap = { 1: "seg", 2: "ter", 4: "qui", 5: "sex" };
   const todayWorkoutKey = todayDowMap[new Date().getDay()];
   if (todayWorkoutKey) appState.currentDay = todayWorkoutKey;
   if (!WORKOUT_DB[appState.currentDay]) appState.currentDay = "seg";
-  if (!Array.isArray(appState.fatigueHistory)) appState.fatigueHistory = [];
-  if (!appState.bodyProfile) appState.bodyProfile = { heightCm: "" };
-  if (!Array.isArray(appState.bodyMetrics)) appState.bodyMetrics = [];
-  if (appState.fatigueContextDay !== "seg" && appState.fatigueContextDay !== "sex") {
-    appState.fatigueContextDay = (appState.currentDay === "sex") ? "sex" : "seg";
-  }
   ensureFatigueObj(appState.currentWeek, appState.fatigueContextDay);
-  if (!appState.scriptUrl) appState.scriptUrl = DEFAULT_SCRIPT_URL;
 
   const scriptInput = document.getElementById("scriptUrlInput");
   if (scriptInput) scriptInput.value = appState.scriptUrl;
@@ -183,6 +177,42 @@ export function loadState() {
   // Registra Service Worker PWA para funcionamento offline na academia e notificações nativas
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker.register("./sw.js").catch(() => {});
+  }
+}
+
+function handleGlobalKeydown(ev) {
+  if (ev.key === "Escape") {
+    const modalClosers = [
+      ["setInputModal", closeSetModal],
+      ["muscleModal", closeMuscleModal],
+      ["calendarModal", closeCalendarModal],
+      ["deleteHistoryModal", closeDeleteHistoryModal],
+      ["resetAllModal", closeResetAllModal],
+      ["notifHelpModal", closeNotifHelpModal]
+    ];
+    for (const [id, closeFn] of modalClosers) {
+      const el = document.getElementById(id);
+      if (el && !el.classList.contains("hidden")) {
+        ev.preventDefault();
+        closeFn();
+        return;
+      }
+    }
+    return;
+  }
+
+  if (ev.key === "Enter" || ev.key === " ") {
+    const target = ev.target;
+    if (
+      target &&
+      target.getAttribute &&
+      target.getAttribute("role") === "button" &&
+      target.tagName !== "BUTTON" &&
+      target.tagName !== "A"
+    ) {
+      ev.preventDefault();
+      target.click();
+    }
   }
 }
 
@@ -210,6 +240,7 @@ Object.assign(window, {
   deleteSavedSession,
   editBodyMeasurement,
   exportLocalBackupJson,
+  fallbackHowToPhotoToSvg,
   forceCloudSyncNow,
   formatTimeInput,
   goToCurrentCalendarWeek,
@@ -246,6 +277,7 @@ Object.assign(window, {
   saveSetModalAndStartTimer,
   selectCalendarDate,
   selectEquipment,
+  selectRadarAxis,
   selectVariationInsideModal,
   setCardioStress,
   setDay,
@@ -253,8 +285,13 @@ Object.assign(window, {
   setFatigueQuickField,
   setGameWarmupFilter,
   setHooperField,
+  setHowToPhotoFrame,
+  setHowToVisualMode,
+  setMuscle3DView,
+  setRadarMetricMode,
   setWeek,
   startNextWarmupStep,
+  stepHowToPhoto,
   stopInlineTimer,
   switchMuscleModalMode,
   switchTab,
@@ -267,6 +304,8 @@ Object.assign(window, {
   toggleCompletedCard,
   toggleCompletedWarmupCard,
   toggleGameWarmupItem,
+  toggleHowToPhotoPlay,
+  toggleHowToVisualMode,
   toggleInlineTimer,
   toggleKeepScreenOn,
   toggleLombarSafe,
@@ -283,4 +322,5 @@ Object.assign(window, {
 
 window.addEventListener("online", () => flushPendingOfflineSync());
 document.addEventListener("visibilitychange", handleVisibilityChange);
+document.addEventListener("keydown", handleGlobalKeydown);
 window.addEventListener("DOMContentLoaded", loadState);

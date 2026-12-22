@@ -1,11 +1,14 @@
 // Módulo de Avaliação Inteligente do Desempenho (Score 0-100, 5 pilares, diagnóstico e plano de ação)
 import {
   appState,
-  ensureSessionObj,
+  getSessionObj,
   getDayExercises,
   getOptionsForEx,
   getLogKey,
   getCanonicalMuscleGroup,
+  getWeekSortScore,
+  stepIsoWeek,
+  copyTextToClipboard,
   parseNum,
   parseRepsNumber,
   showToast,
@@ -58,6 +61,16 @@ export function renderPerformanceEvaluation({ windowWeeks, knownWeeks, daysOrder
   const container = document.getElementById("perfEvaluationCard");
   if (!container) return;
 
+  const countActiveDaysInWeek = (w) => {
+    let wDays = 0;
+    daysOrder.forEach(d => {
+      const s = getSessionObj(w, d);
+      const hasLogs = Object.keys(appState.logs || {}).some(k => k.startsWith(`w${w}_${d}_`) && appState.logs[k]?.done);
+      if ((s && s.finished) || hasLogs) wDays++;
+    });
+    return wDays;
+  };
+
   // === PILAR 1: CONSISTÊNCIA & FREQUÊNCIA (25%) ===
   let activeWeeksCount = 0;
   let totalCompletedDays = 0;
@@ -65,28 +78,19 @@ export function renderPerformanceEvaluation({ windowWeeks, knownWeeks, daysOrder
   let streakWeeks = 0;
 
   windowWeeks.forEach(w => {
-    let wDays = 0;
-    daysOrder.forEach(d => {
-      const s = ensureSessionObj(w, d);
-      const hasLogs = Object.keys(appState.logs || {}).some(k => k.startsWith(`w${w}_${d}_`) && appState.logs[k]?.done);
-      if (s.finished || hasLogs) wDays++;
-    });
+    const wDays = countActiveDaysInWeek(w);
     if (wDays > 0) activeWeeksCount++;
     totalCompletedDays += wDays;
     if (w === appState.currentWeek) curWeekDays = wDays;
   });
 
-  // Sequência de semanas ativas recentes
-  for (let i = knownWeeks.length - 1; i >= 0; i--) {
-    const w = knownWeeks[i];
-    let wDays = 0;
-    daysOrder.forEach(d => {
-      const s = ensureSessionObj(w, d);
-      const hasLogs = Object.keys(appState.logs || {}).some(k => k.startsWith(`w${w}_${d}_`) && appState.logs[k]?.done);
-      if (s.finished || hasLogs) wDays++;
-    });
+  // Sequência de semanas ISO realmente consecutivas (sem pular lacunas de meses)
+  const refYear = Math.floor(getWeekSortScore(appState.currentWeek) / 100);
+  for (let offset = 0; offset < 12; offset++) {
+    const w = stepIsoWeek(appState.currentWeek, -offset, refYear);
+    const wDays = countActiveDaysInWeek(w);
     if (wDays >= 2) streakWeeks++;
-    else if (w !== appState.currentWeek) break;
+    else if (offset > 0) break;
   }
 
   const denomWeeks = Math.max(1, activeWeeksCount);
@@ -107,29 +111,38 @@ export function renderPerformanceEvaluation({ windowWeeks, knownWeeks, daysOrder
       getOptionsForEx(ex).forEach(opt => {
         const weekPoints = [];
         knownWeeks.forEach(w => {
-          let bestW = 0, bestE1rm = 0;
+          let bestW = 0, bestE1rm = 0, bestReps = 0;
           for (let s = 1; s <= Math.max(ex.sets || 4, 8); s++) {
             const e = appState.logs[getLogKey(w, dKey, ex.id, opt.id, s)];
             if (!e || e.done !== true) continue;
             const wv = parseNum(e.weight);
             const rv = parseRepsNumber(e.reps);
+            if (rv > bestReps) bestReps = rv;
             if (wv <= 0) continue;
             const e1 = rv > 0 ? wv * (1 + rv / 30) : wv;
             if (wv > bestW) bestW = wv;
             if (e1 > bestE1rm) bestE1rm = e1;
           }
-          if (bestW > 0) weekPoints.push({ w, bestW, bestE1rm });
+          if (bestW > 0 || bestReps > 0) weekPoints.push({ w, bestW, bestE1rm, bestReps });
         });
         if (weekPoints.length >= 2) {
           const prev = weekPoints[weekPoints.length - 2];
           const curr = weekPoints[weekPoints.length - 1];
           const shortName = opt.label.split("(")[0].trim();
-          if (curr.bestW > prev.bestW || curr.bestE1rm > prev.bestE1rm + 0.4) {
-            progressed.push({ name: shortName, from: prev.bestW, to: curr.bestW });
-          } else if (curr.bestW < prev.bestW - 1 && curr.bestE1rm < prev.bestE1rm - 1) {
-            regressed.push({ name: shortName, from: prev.bestW, to: curr.bestW });
+          if (curr.bestW > 0 || prev.bestW > 0) {
+            if (curr.bestW > prev.bestW || curr.bestE1rm > prev.bestE1rm + 0.4) {
+              progressed.push({ name: shortName, from: `${prev.bestW}kg`, to: `${curr.bestW}kg` });
+            } else if (curr.bestW < prev.bestW - 1 && curr.bestE1rm < prev.bestE1rm - 1) {
+              regressed.push({ name: shortName, from: `${prev.bestW}kg`, to: `${curr.bestW}kg` });
+            } else {
+              maintained.push({ name: shortName, w: `${curr.bestW}kg` });
+            }
+          } else if (curr.bestReps > prev.bestReps) {
+            progressed.push({ name: shortName, from: `${prev.bestReps} reps`, to: `${curr.bestReps} reps` });
+          } else if (curr.bestReps < prev.bestReps - 1) {
+            regressed.push({ name: shortName, from: `${prev.bestReps} reps`, to: `${curr.bestReps} reps` });
           } else {
-            maintained.push({ name: shortName, w: curr.bestW });
+            maintained.push({ name: shortName, w: `${curr.bestReps} reps` });
           }
         }
       });
@@ -284,14 +297,14 @@ export function renderPerformanceEvaluation({ windowWeeks, knownWeeks, daysOrder
   }
 
   if (progressed.length > 0) {
-    const topProg = progressed.slice(0, 2).map(p => `${p.name} (${p.from}→${p.to}kg)`).join(" e ");
+    const topProg = progressed.slice(0, 2).map(p => `${p.name} (${p.from}→${p.to})`).join(" e ");
     strengths.push(`Sobrecarga progressiva ativa em ${progressed.length} aparelho(s): ${topProg}.`);
   }
   if (maintained.length > 0 && progressed.length === 0) {
-    actions.push(`Hora de buscar progressão: tente +1 rep ou +2kg em ${maintained[0].name} (${maintained[0].w}kg).`);
+    actions.push(`Hora de buscar progressão: tente +1 rep ou +2kg em ${maintained[0].name} (${maintained[0].w}).`);
   }
   if (regressed.length > 0) {
-    actions.push(`Queda de carga detectada em ${regressed[0].name} (${regressed[0].from}→${regressed[0].to}kg) — cheque sono, fadiga pós-jogo e recuperação.`);
+    actions.push(`Queda de carga detectada em ${regressed[0].name} (${regressed[0].from}→${regressed[0].to}) — cheque sono, fadiga pós-jogo e recuperação.`);
   }
 
   if (balanceScore >= 85 && totalMuscleSets > 0) {
@@ -399,20 +412,11 @@ export function renderPerformanceEvaluation({ windowWeeks, knownWeeks, daysOrder
   `;
 }
 
-export function copyPerformanceEvaluation() {
+export async function copyPerformanceEvaluation() {
   if (!lastEvaluationReportText) {
     showToast("⚠️ Abra a aba Desempenho para gerar a avaliação primeiro.");
     return;
   }
-  try {
-    navigator.clipboard.writeText(lastEvaluationReportText);
-  } catch (_) {
-    const ta = document.createElement("textarea");
-    ta.value = lastEvaluationReportText;
-    document.body.appendChild(ta);
-    ta.select();
-    document.execCommand("copy");
-    document.body.removeChild(ta);
-  }
-  showToast("📋 Avaliação de desempenho copiada!");
+  const copied = await copyTextToClipboard(lastEvaluationReportText);
+  showToast(copied ? "📋 Avaliação de desempenho copiada!" : "⚠️ Não foi possível copiar a avaliação.");
 }

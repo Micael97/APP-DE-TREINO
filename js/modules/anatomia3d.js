@@ -88,7 +88,10 @@ async function loadThreeLibs() {
       OrbitControls: orbitMod.OrbitControls,
       GLTFLoader: gltfMod.GLTFLoader,
       DRACOLoader: dracoMod.DRACOLoader
-    }));
+    })).catch(err => {
+      threeLibPromise = null;
+      throw err;
+    });
   }
   return threeLibPromise;
 }
@@ -334,6 +337,11 @@ export function unmountMuscle3D() {
   if (activeViewer.rafId) cancelAnimationFrame(activeViewer.rafId);
   if (activeViewer.resizeObserver) activeViewer.resizeObserver.disconnect();
   if (activeViewer.controls) activeViewer.controls.dispose();
+  if (Array.isArray(activeViewer.disposables)) {
+    activeViewer.disposables.forEach(res => {
+      try { if (res && typeof res.dispose === "function") res.dispose(); } catch (_) {}
+    });
+  }
   if (activeViewer.renderer) {
     activeViewer.renderer.dispose();
     if (activeViewer.renderer.domElement && activeViewer.renderer.domElement.parentNode) {
@@ -381,6 +389,7 @@ export async function mountMuscle3D(containerId, profile) {
     renderer: null,
     controls: null,
     resizeObserver: null,
+    disposables: [],
     autoRotate: false,
     focusPreset: getCameraPresetForProfile(profile),
     lerpTargetPos: null,
@@ -432,7 +441,9 @@ export async function mountMuscle3D(containerId, profile) {
       transparent: true,
       opacity: studioLightTheme ? 0.75 : 0.55
     });
-    const floorDisc = new THREE.Mesh(new THREE.CircleGeometry(0.62, 48), floorMat);
+    const floorGeo = new THREE.CircleGeometry(0.62, 48);
+    viewer.disposables.push(floorMat, floorGeo);
+    const floorDisc = new THREE.Mesh(floorGeo, floorMat);
     floorDisc.rotation.x = -Math.PI / 2;
     floorDisc.position.y = -1.01;
     scene.add(floorDisc);
@@ -481,6 +492,7 @@ export async function mountMuscle3D(containerId, profile) {
       const matSynergist = createRoleMaterial(THREE, "synergist");
       const matAntagonist = createRoleMaterial(THREE, "antagonist");
       const matNeutral = createRoleMaterial(THREE, "neutral");
+      viewer.disposables.push(matAgonist, matSynergist, matAntagonist, matNeutral);
       neutralMatRef = matNeutral;
 
       model.traverse(obj => {
@@ -531,6 +543,12 @@ export async function mountMuscle3D(containerId, profile) {
     } catch (glbErr) {
       if (viewer.disposed) return;
       const fallback = buildFallbackProceduralBody(THREE, agSet, sySet, anSet);
+      fallback.root.traverse(obj => {
+        if (obj.isMesh) {
+          if (obj.geometry) viewer.disposables.push(obj.geometry);
+          if (obj.material) viewer.disposables.push(obj.material);
+        }
+      });
       scene.add(fallback.root);
       animatedMeshes = fallback.animatedMeshes;
     }
@@ -555,6 +573,10 @@ export async function mountMuscle3D(containerId, profile) {
     viewer.resizeObserver = ro;
 
     const clock = new THREE.Clock();
+    const phaseEl = document.getElementById("m3dPhaseBadge");
+    const lerpPosVec = new THREE.Vector3();
+    const lerpLookVec = new THREE.Vector3();
+
     const animate = () => {
       if (viewer.disposed) return;
       viewer.rafId = requestAnimationFrame(animate);
@@ -569,7 +591,6 @@ export async function mountMuscle3D(containerId, profile) {
           m.material.emissiveIntensity = pulse;
         }
       }
-      const phaseEl = document.getElementById("m3dPhaseBadge");
       if (phaseEl) {
         const contracting = Math.cos(t * 2.8) >= 0;
         const txt = contracting ? "🔴 Contração (Concêntrica)" : "🔵 Retorno Controlado (Excêntrica)";
@@ -578,8 +599,10 @@ export async function mountMuscle3D(containerId, profile) {
 
       // Transição suave de câmera ao clicar em Frente / Costas / Focar Músculo
       if (viewer.lerpFrames > 0 && viewer.lerpTargetPos && viewer.lerpTargetLook) {
-        camera.position.lerp(new THREE.Vector3(...viewer.lerpTargetPos), 0.14);
-        controls.target.lerp(new THREE.Vector3(...viewer.lerpTargetLook), 0.14);
+        lerpPosVec.set(viewer.lerpTargetPos[0], viewer.lerpTargetPos[1], viewer.lerpTargetPos[2]);
+        lerpLookVec.set(viewer.lerpTargetLook[0], viewer.lerpTargetLook[1], viewer.lerpTargetLook[2]);
+        camera.position.lerp(lerpPosVec, 0.14);
+        controls.target.lerp(lerpLookVec, 0.14);
         viewer.lerpFrames--;
       }
 

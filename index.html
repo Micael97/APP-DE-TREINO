@@ -46,10 +46,10 @@
   <!-- ABA 1: TREINO -->
   <section id="tab-treinos" class="tab-content">
     <div class="day-pills">
-      <div class="day-pill active" id="dayPill-seg" onclick="setDay('seg')">SEG<br><small>Sup A</small><div id="dayBadge-seg"></div></div>
-      <div class="day-pill" id="dayPill-ter" onclick="setDay('ter')">TER<br><small>Inf A</small><div id="dayBadge-ter"></div></div>
-      <div class="day-pill" id="dayPill-qui" onclick="setDay('qui')">QUI 15h40<br><small>Sup B+Jogo</small><div id="dayBadge-qui"></div></div>
-      <div class="day-pill" id="dayPill-sex" onclick="setDay('sex')">SEX<br><small>Inf B</small><div id="dayBadge-sex"></div></div>
+      <div class="day-pill active" id="dayPill-seg" role="button" tabindex="0" onclick="setDay('seg')">SEG<br><small>Sup A</small><div id="dayBadge-seg"></div></div>
+      <div class="day-pill" id="dayPill-ter" role="button" tabindex="0" onclick="setDay('ter')">TER<br><small>Inf A</small><div id="dayBadge-ter"></div></div>
+      <div class="day-pill" id="dayPill-qui" role="button" tabindex="0" onclick="setDay('qui')">QUI 15h40<br><small>Sup B+Jogo</small><div id="dayBadge-qui"></div></div>
+      <div class="day-pill" id="dayPill-sex" role="button" tabindex="0" onclick="setDay('sex')">SEX<br><small>Inf B</small><div id="dayBadge-sex"></div></div>
     </div>
 
     <div id="mandatoryGameAlertTreino" class="mandatory-game-alert hidden">
@@ -745,7 +745,7 @@
       💡 <b>Mesmo sem notificação do sistema</b>, o seu cronômetro de descanso já toca <b>alarme sonoro + vibração</b> e mantém a tela ligada quando <b>🔆 Tela Ativa: ON</b> está ativado.
     </div>
     <div style="display:flex; gap:8px;">
-      <button type="button" class="btn-primary" style="flex:1; padding:10px; font-size:0.8rem;" onclick="testAlarmSoundAndVibrate()">🔊 Testar Alarme + Vibração</button>
+      <button type="button" class="action-btn secondary" style="flex:1; margin-top:0; padding:10px; font-size:0.8rem;" onclick="testAlarmSoundAndVibrate()">🔊 Testar Alarme + Vibração</button>
       <button type="button" class="timer-btn" style="padding:10px 12px;" onclick="closeNotifHelpModal()">Entendi</button>
     </div>
   </div>
