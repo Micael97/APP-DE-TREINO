@@ -2466,14 +2466,14 @@ select:focus, input:focus, textarea:focus {
 .gwp-card > .gwp-header,
 .gwp-card > .ex-meta,
 .gwp-card > .ex-obs,
-.gwp-card > div:not(.gwp-card-progress):not(.gwp-hero-box):not(.gwp-card-body) {
+.gwp-card > div:not(.gwp-card-progress):not(.gwp-hero-box):not(.gwp-card-body):not(.gwp-card-collapsible):not(.gwp-done-bar) {
   margin-left: 14px;
   margin-right: 14px;
 }
 .gwp-card > .gwp-header {
   margin-top: 14px;
 }
-.gwp-card > div:last-child:not(.gwp-card-body) {
+.gwp-card > div:last-child:not(.gwp-card-body):not(.gwp-card-collapsible):not(.gwp-done-bar) {
   margin-bottom: 14px;
 }
 .gwp-card-body {
@@ -2784,3 +2784,155 @@ select:focus, input:focus, textarea:focus {
   border-color: #ef4444;
   color: #fca5a5;
 }
+
+/* === RECOLHIMENTO AUTOMÁTICO DE EXERCÍCIOS CONCLUÍDOS (BARRA COMPACTA) === */
+.gwp-done-toolbar {
+  grid-column: 1 / -1;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: rgba(0, 208, 132, 0.09);
+  border: 1px solid rgba(0, 208, 132, 0.32);
+}
+.gwp-done-toolbar-info {
+  font-size: 0.76rem;
+  font-weight: 800;
+  color: #6ee7b7;
+}
+.gwp-done-toolbar-btn {
+  background: rgba(15, 23, 42, 0.85);
+  border: 1px solid rgba(0, 208, 132, 0.42);
+  color: #e6fff5;
+  font-size: 0.72rem;
+  font-weight: 800;
+  padding: 5px 10px;
+  border-radius: 999px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+.gwp-done-toolbar-btn:hover {
+  background: rgba(0, 208, 132, 0.18);
+  border-color: var(--primary);
+}
+.gwp-card.gwp-card-collapsed {
+  padding: 0 !important;
+  background: linear-gradient(135deg, rgba(0, 208, 132, 0.10) 0%, rgba(15, 22, 32, 0.96) 100%) !important;
+}
+.gwp-card.gwp-card-collapsed > .gwp-card-collapsible,
+.gwp-mob-card.gwp-card-collapsed > .gwp-card-collapsible {
+  display: none;
+}
+.gwp-done-bar {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 13px;
+  background: linear-gradient(135deg, rgba(0, 208, 132, 0.13) 0%, rgba(16, 185, 129, 0.05) 100%);
+  border: 0;
+  border-bottom: 1px solid rgba(0, 208, 132, 0.25);
+  color: #f3f6fa;
+  text-align: left;
+  cursor: pointer;
+  user-select: none;
+  transition: background 0.15s ease;
+}
+.gwp-card.gwp-card-collapsed .gwp-done-bar,
+.gwp-mob-card.gwp-card-collapsed .gwp-done-bar {
+  border-bottom: 0;
+}
+.gwp-done-bar:hover {
+  background: linear-gradient(135deg, rgba(0, 208, 132, 0.20) 0%, rgba(16, 185, 129, 0.09) 100%);
+}
+.gwp-done-bar-sub {
+  padding: 9px 11px;
+  background: rgba(0, 208, 132, 0.09);
+}
+.gwp-done-bar-check {
+  flex-shrink: 0;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--primary);
+  color: #04130c;
+  font-size: 0.80rem;
+  font-weight: 900;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 3px 10px rgba(0, 208, 132, 0.30);
+}
+.gwp-done-bar-sub .gwp-done-bar-check {
+  width: 20px;
+  height: 20px;
+  font-size: 0.72rem;
+}
+.gwp-done-bar-info {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.gwp-done-bar-title {
+  font-size: 0.84rem;
+  font-weight: 800;
+  color: #ecfdf5;
+  line-height: 1.25;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.gwp-done-bar-sub .gwp-done-bar-title {
+  font-size: 0.79rem;
+}
+.gwp-done-bar-meta {
+  font-size: 0.70rem;
+  font-weight: 700;
+  color: #6ee7b7;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;
+}
+.gwp-done-bar-toggle {
+  flex-shrink: 0;
+  font-size: 0.70rem;
+  font-weight: 800;
+  color: #a7f3d0;
+  background: rgba(4, 19, 12, 0.45);
+  border: 1px solid rgba(0, 208, 132, 0.35);
+  padding: 4px 9px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+.gwp-done-timer-pill {
+  display: none;
+  flex-shrink: 0;
+  font-size: 0.70rem;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+  padding: 4px 9px;
+  border-radius: 999px;
+  border: 1px solid #f59e0b;
+  background: rgba(245, 158, 11, 0.22);
+  color: #fde68a;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.gwp-done-timer-pill.running,
+.gwp-done-timer-pill.finished {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.gwp-done-timer-pill.finished {
+  border-color: #00d084;
+  background: rgba(0, 208, 132, 0.25);
+  color: #6ee7b7;
+}
+

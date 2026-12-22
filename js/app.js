@@ -73,9 +73,12 @@ import {
 import {
   setGameWarmupFilter,
   toggleGameWarmupItem,
+  toggleCompletedWarmupCard,
+  toggleAllCompletedWarmupCards,
   resetGameWarmupChecks,
   renderGameWarmup
 } from "./modules/aquecimento.js";
+import { toggleCardMotion } from "./modules/fotos.js";
 import {
   openResetAllModal,
   closeResetAllModal,
@@ -100,7 +103,13 @@ import {
   closeSetModal,
   saveSetModalAndStartTimer,
   unmarkSetFromModal,
-  toggleMobilitySet
+  toggleMobilitySet,
+  toggleCompletedCard,
+  toggleAllCompletedCards,
+  saveExerciseNoteField,
+  saveCardioField,
+  setCardioStress,
+  toggleCardioDone
 } from "./modules/treino.js";
 
 // Conecta o agendador de backup em nuvem ao módulo de estado sem dependência circular
@@ -202,6 +211,8 @@ Object.assign(window, {
   restoreDefaultExercises,
   restoreFromSheets,
   saveBodyMeasurement,
+  saveCardioField,
+  saveExerciseNoteField,
   saveFatigueAndGoToWorkout,
   saveFatigueInputs,
   saveScriptUrl,
@@ -209,6 +220,7 @@ Object.assign(window, {
   selectCalendarDate,
   selectEquipment,
   selectVariationInsideModal,
+  setCardioStress,
   setDay,
   setFatigueContextDay,
   setGameWarmupFilter,
@@ -218,13 +230,21 @@ Object.assign(window, {
   switchTab,
   syncToSheets,
   testAlarmSoundAndVibrate,
+  toggleAllCompletedCards,
+  toggleAllCompletedWarmupCards,
+  toggleCardMotion,
+  toggleCardioDone,
+  toggleCompletedCard,
+  toggleCompletedWarmupCard,
   toggleGameWarmupItem,
   toggleInlineTimer,
   toggleKeepScreenOn,
   toggleLombarSafe,
   toggleMobilitySet,
   toggleMuscleAnim,
+  togglePosterCarouselMotion: toggleCardMotion,
   toggleSelectAllHistoryDates,
+  toggleWarmupMotion: toggleCardMotion,
   toggleWorkoutTimer,
   unmarkSetFromModal,
   updateDelHistoryCount,

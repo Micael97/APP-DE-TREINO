@@ -24,9 +24,110 @@ import { startInlineTimer, updateAlarmOptionButtons, refreshActiveTimerUIIfRunni
 import { renderCalendarModal } from "./calendario.js";
 import { scheduleBackgroundBackup } from "./sync.js";
 import { switchTab } from "../app.js";
+import { hydrateCardPhoto, syncCardMotionTimer, isCardMotionOn } from "./fotos.js";
+import { buildCardioCardElement, isCardioDone, saveCardioField, setCardioStress, toggleCardioDone as toggleCardioDoneState } from "./cardio.js";
 
+const MOBILITY_SETS_COUNT = 3;
 let workoutTimerInterval = null;
 let activeSetModalCtx = null;
+
+// Cards concluídos que o usuário expandiu manualmente para consulta/edição
+const expandedCompletedCards = new Set();
+
+function getCollapseKey(type, id, subId = "") {
+  return `w${appState.currentWeek}_${appState.currentDay}_${type}_${id}${subId ? "_" + subId : ""}`;
+}
+
+export function toggleCompletedCard(collapseKey) {
+  if (!collapseKey) return;
+  if (expandedCompletedCards.has(collapseKey)) expandedCompletedCards.delete(collapseKey);
+  else expandedCompletedCards.add(collapseKey);
+  renderAll();
+}
+
+export function toggleAllCompletedCards() {
+  const keys = getCompletedCardKeysForCurrentDay();
+  if (!keys.length) return;
+  const allExpanded = keys.every(k => expandedCompletedCards.has(k));
+  if (allExpanded) keys.forEach(k => expandedCompletedCards.delete(k));
+  else keys.forEach(k => expandedCompletedCards.add(k));
+  renderAll();
+}
+
+export function toggleCardioDone() {
+  toggleCardioDoneState(nowDone => {
+    const cardioKey = getCollapseKey("cardio", "day");
+    expandedCompletedCards.delete(cardioKey);
+    if (nowDone) showToast("✅ Cardio concluído e recolhido!");
+    renderAll();
+  });
+}
+
+export { saveCardioField, setCardioStress };
+
+function getCompletedCardKeysForCurrentDay() {
+  const keys = [];
+  const readiness = computeReadinessProfile(appState.currentWeek, appState.currentDay);
+  const allDayEx = getDayExercises(appState.currentDay);
+  allDayEx.forEach(ex => {
+    const opts = getOptionsForEx(ex);
+    if (ex.id.endsWith("_mob")) {
+      let doneItems = 0;
+      opts.forEach(o => {
+        let doneSets = 0;
+        for (let s = 1; s <= MOBILITY_SETS_COUNT; s++) {
+          if (appState.logs[getLogKey(appState.currentWeek, appState.currentDay, ex.id, o.id, s)]?.done) doneSets++;
+        }
+        if (doneSets === MOBILITY_SETS_COUNT) {
+          doneItems++;
+          keys.push(getCollapseKey("mobitem", ex.id, o.id));
+        }
+      });
+      if (opts.length > 0 && doneItems === opts.length) {
+        keys.push(getCollapseKey("ex", ex.id));
+      }
+      return;
+    }
+    const { activeOpt, effectiveSets } = getEffectiveExerciseConfig(ex, appState.currentWeek, appState.currentDay, readiness);
+    let doneSets = 0;
+    for (let s = 1; s <= effectiveSets; s++) {
+      if (appState.logs[getLogKey(appState.currentWeek, appState.currentDay, ex.id, activeOpt.id, s)]?.done) doneSets++;
+    }
+    if (effectiveSets > 0 && doneSets === effectiveSets) {
+      keys.push(getCollapseKey("ex", ex.id));
+    }
+  });
+  if (isCardioDone(appState.currentWeek, appState.currentDay)) {
+    keys.push(getCollapseKey("cardio", "day"));
+  }
+  return keys;
+}
+
+function buildExerciseDoneSummary(ex, activeOpt, effectiveSets) {
+  const weights = [];
+  const repsList = [];
+  for (let s = 1; s <= effectiveSets; s++) {
+    const entry = appState.logs[getLogKey(appState.currentWeek, appState.currentDay, ex.id, activeOpt.id, s)];
+    if (entry && entry.done) {
+      if (entry.weight !== "" && entry.weight !== undefined) weights.push(String(entry.weight));
+      if (entry.reps !== "" && entry.reps !== undefined) repsList.push(String(entry.reps));
+    }
+  }
+  const base = `${effectiveSets}/${effectiveSets} séries`;
+  if (!weights.length && !repsList.length) return base;
+  const uniqueWeights = [...new Set(weights)];
+  if (uniqueWeights.length === 1 && repsList.length) {
+    return `${base} • ${uniqueWeights[0]}kg (${repsList.join("/")})`;
+  }
+  if (weights.length) {
+    const nums = weights.map(w => Number(String(w).replace(",", "."))).filter(n => !isNaN(n));
+    if (nums.length) {
+      const maxW = Math.max(...nums);
+      return `${base} • topo ${maxW}kg`;
+    }
+  }
+  return `${base} • ${repsList.join("/")} reps`;
+}
 
 export function getCurrentWorkoutElapsedSec(sess) {
   if (!sess) return 0;
@@ -216,136 +317,6 @@ export function selectEquipment(exId, optId) {
 
 
 
-const POSTER_DB_URLS = [
-  "https://cdn.jsdelivr.net/gh/yuhonas/free-exercise-db@main/dist/exercises.json",
-  "https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/dist/exercises.json"
-];
-const POSTER_IMG_BASE = "https://cdn.jsdelivr.net/gh/yuhonas/free-exercise-db@main/exercises/";
-let _posterDbPromise = null;
-
-function loadPosterPhotoDb() {
-  if (_posterDbPromise) return _posterDbPromise;
-  _posterDbPromise = (async () => {
-    for (const url of POSTER_DB_URLS) {
-      try {
-        const res = await fetch(url, { cache: "force-cache" });
-        if (res.ok) {
-          const data = await res.json();
-          if (Array.isArray(data) && data.length) return data;
-        }
-      } catch (_) {}
-    }
-    return [];
-  })();
-  return _posterDbPromise;
-}
-
-const POSTER_OPT_QUERIES = {
-  rolo: "Upper Back-SMR", rot4: "Cat Stretch", disloc: "Shoulder Stretch",
-  mob_torn: "Seated Calf Stretch", mob_9090: "Groin and Back Stretch", mob_band: "Side Lying Hip Raise",
-  qui_psoas: "Kneeling Hip Flexor", qui_cossack: "Side Lunge", qui_escap: "Band Pull Apart",
-  sex_lib_mio: "Quadriceps-SMR", sex_cat_cow: "Cat Stretch", sex_wgs: "World's Greatest Stretch",
-  sup_inc_halt: "Incline Dumbbell Press", sup_halt: "Dumbbell Bench Press", sup_bar: "Barbell Bench Press - Medium Grip",
-  sup_maq: "Machine Bench Press", sup_hoist: "Leverage Chest Press",
-  rem_cav_apoio: "Lying T-Bar Row", rem_banco45: "Dumbbell Incline Row", rem_maq_art: "Leverage Iso Row",
-  rem_curv_bar: "Bent Over Barbell Row", rem_cav_livre: "T-Bar Row with Handle",
-  des_halt: "Seated Dumbbell Press", des_maq: "Leverage Shoulder Press", des_barra: "Seated Barbell Military Press",
-  pux_pron: "Wide-Grip Lat Pulldown", pux_neut: "Close-Grip Front Lat Pulldown",
-  ele_halt_sent: "Seated Side Lateral Raise", ele_polia: "Cable Seated Lateral Raise",
-  ele_maq_pan: "Side Lateral Raise", ele_halt_pe: "Side Lateral Raise",
-  tri_testa_halt: "Lying Dumbbell Tricep Extension",
-  tri_franc_polia: "Cable One Arm Tricep Extension",
-  tri_maq_merg: "Dip Machine",
-  tri_polia_uni: "Cable One Arm Tricep Extension",
-  cor_abd_maq: "Ab Crunch Machine",
-  cor_infra_par: "Knee/Hip Raise On Parallel Bars",
-  qui_bic_bay: "Overhead Cable Curl",
-  qui_bic_corda: "Cable Hammer Curls - Rope Attachment",
-  sex_woodchop: "Standing Cable Wood Chop",
-  sex_abd_maq: "Ab Crunch Machine", tri_testa_polia: "Cable Lying Triceps Extension", tri_testa_w: "EZ-Bar Skullcrusher",
-  bic_halt_sent: "Alternate Incline Dumbbell Curl", bic_mart_sent: "Hammer Curls",
-  bic_polia: "Cable Hammer Curls - Rope Attachment", bic_bar_w: "EZ-Bar Curl",
-  aga_hack: "Hack Squat", aga_pend: "Hack Squat", aga_belt: "Barbell Squat", aga_livre: "Barbell Full Squat",
-  pos_hip_maq: "Barbell Hip Thrust", pos_hip_bar: "Barbell Hip Thrust", pos_hip_smith: "Barbell Hip Thrust",
-  pos_rdl_bar: "Romanian Deadlift", pos_rdl_halt: "Romanian Deadlift With Dumbbells",
-  leg_45: "Leg Press", leg_horiz: "Leg Press", leg_art: "Leg Press",
-  fle_mesa: "Lying Leg Curls", fle_unilat: "Standing Leg Curl",
-  pan_leg45: "Calf Press On The Leg Press Machine", pan_leg_h: "Calf Press On The Leg Press Machine",
-  pan_sent: "Seated Calf Raise", pan_pe_maq: "Standing Calf Raises", pan_smith: "Smith Machine Calf Raise",
-  cor_birddog: "Superman", cor_sideplank: "Side Bridge", cor_deadbug: "Dead Bug", cor_roda: "Ab Roller", cor_prancha: "Plank",
-  qui_sup_halt: "Incline Dumbbell Press", qui_sup_maq: "Leverage Incline Chest Press", qui_sup_smith: "Smith Machine Incline Bench Press",
-  qui_bar_livre: "Pullups", qui_bar_grav: "Band Assisted Pull-Up", qui_pux_art: "Full Range-Of-Motion Lat Pulldown",
-  qui_rem_serr: "One-Arm Dumbbell Row", qui_rem_maq_uni: "Leverage Iso Row", qui_rem_baixa: "Seated Cable Rows",
-  qui_cru_maq: "Reverse Machine Flyes", qui_cru_pol: "Cable Rear Delt Fly", qui_facepull: "Face Pull",
-  qui_ele_pol: "One-Arm Side Laterals", qui_ele_maq: "Seated Side Lateral Raise", qui_ele_halt: "Seated Side Lateral Raise",
-  qui_bic_inc: "Incline Dumbbell Curl", qui_bic_scott_m: "Machine Preacher Curls", qui_bic_scott_w: "Preacher Curl",
-  qui_tri_corda: "Triceps Pushdown - Rope Attachment", qui_tri_barra_v: "Triceps Pushdown - V-Bar Attachment",
-  sex_leg_uni_45: "Single Leg Press", sex_leg_uni_h: "Single Leg Press",
-  sex_bulg_apoio: "Single Leg Split Squat", sex_bulg_halt: "Dumbbell Lunges", sex_bulg_smith: "Smith Single-Leg Split Squat",
-  sex_ext_bilat: "Leg Extensions", sex_ext_iso: "Leg Extensions", sex_ext_uni: "Single-Leg Leg Extension",
-  sex_fle_cad: "Seated Leg Curl", sex_fle_cad_uni: "Seated Leg Curl", sex_fle_mesa: "Lying Leg Curls",
-  sex_cad_adu: "Thigh Adductor", sex_cad_abd: "Thigh Abductor", sex_copen: "Side Bridge",
-  sex_pan_sent: "Seated Calf Raise", sex_pan_leg: "Calf Press On The Leg Press Machine",
-  sex_pal_pe: "Pallof Press", sex_pal_ajo: "Pallof Press With Rotation"
-};
-
-async function fetchPosterPhotoUrls(optId, equipLabel) {
-  const db = await loadPosterPhotoDb();
-  if (!db.length) return [];
-  const target = (POSTER_OPT_QUERIES[optId] || equipLabel || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
-  if (!target) return [];
-  const norm = s => String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
-  let match = db.find(e => e.images && e.images.length && norm(e.name) === target);
-  if (!match) match = db.find(e => e.images && e.images.length && (norm(e.name).includes(target) || target.includes(norm(e.name))));
-  if (!match) {
-    const tks = target.split(" ").filter(w => w.length > 2);
-    let best = null, bestSc = 0;
-    for (const e of db) {
-      if (!e.images || !e.images.length) continue;
-      const en = norm(e.name);
-      let sc = 0;
-      for (const tk of tks) if (en.includes(tk)) sc += 2;
-      if (sc > bestSc) { bestSc = sc; best = e; }
-    }
-    if (bestSc >= 2) match = best;
-  }
-  return (match && match.images) ? match.images.slice(0, 2).map(p => POSTER_IMG_BASE + p) : [];
-}
-
-let posterMotionTimer = null;
-let posterMotionOn = true;
-let posterFrameIdx = 0;
-
-function syncPosterMotionTimer() {
-  if (posterMotionTimer !== null) {
-    clearInterval(posterMotionTimer);
-    posterMotionTimer = null;
-  }
-  if (!posterMotionOn) return;
-  posterMotionTimer = setInterval(() => {
-    const imgs = document.querySelectorAll(".gwp-poster-img[data-url1]");
-    if (!imgs.length) return;
-    posterFrameIdx = posterFrameIdx === 0 ? 1 : 0;
-    imgs.forEach(img => {
-      const next = posterFrameIdx === 1 ? img.dataset.url1 : img.dataset.url0;
-      if (next && img.getAttribute("src") !== next) img.src = next;
-    });
-  }, 1350);
-}
-
-if (typeof window !== "undefined") {
-  window.togglePosterCarouselMotion = (ev) => {
-    if (ev && ev.stopPropagation) ev.stopPropagation();
-    posterMotionOn = !posterMotionOn;
-    document.querySelectorAll(".gwp-hero-motion-btn").forEach(btn => {
-      btn.textContent = posterMotionOn ? "⏸" : "▶";
-      btn.title = posterMotionOn ? "Pausar movimento" : "Ativar movimento";
-    });
-    syncPosterMotionTimer();
-  };
-}
-
-
 function getExNoteKey(week, day, exId) {
   return `w${week}_${day}_${exId}`;
 }
@@ -366,10 +337,10 @@ function buildObservationCardHtml(exId) {
   const hasContent = Boolean((note.altVar && note.altVar.trim()) || (note.desc && note.desc.trim()));
   const badgeId = `obsSaved_${exId}`;
   return `
-    <div class="gwp-obs-card ${hasContent ? 'has-note' : ''}">
+    <div class="gwp-obs-card ${hasContent ? "has-note" : ""}">
       <div class="gwp-obs-card-head">
         <span class="gwp-obs-card-title">📝 Observação</span>
-        <span class="gwp-obs-saved-pill" id="${badgeId}">${hasContent ? '✓ Salvo' : 'Opcional'}</span>
+        <span class="gwp-obs-saved-pill" id="${badgeId}">${hasContent ? "✓ Salvo" : "Opcional"}</span>
       </div>
       <div class="gwp-obs-fields">
         <input type="text" class="gwp-obs-input"
@@ -384,274 +355,21 @@ function buildObservationCardHtml(exId) {
   `;
 }
 
-if (typeof window !== "undefined") {
-  window.saveExerciseNoteField = (exId, field, value) => {
-    if (!appState.exerciseNotes || typeof appState.exerciseNotes !== "object") {
-      appState.exerciseNotes = {};
-    }
-    const k = getExNoteKey(appState.currentWeek, appState.currentDay, exId);
-    const cur = appState.exerciseNotes[k] || { altVar: "", desc: "" };
-    cur[field] = String(value || "");
-    cur.updatedAt = new Date().toISOString();
-    appState.exerciseNotes[k] = cur;
-    saveState(true);
-    const badge = document.getElementById(`obsSaved_${exId}`);
-    if (badge) {
-      const filled = Boolean(cur.altVar.trim() || cur.desc.trim());
-      badge.textContent = filled ? "✓ Salvo" : "Opcional";
-    }
-  };
-}
-
-
-const CARDIO_MACHINES = [
-  { id: "bike_horizontal", label: "Bicicleta Horizontal (Reclinada)" },
-  { id: "bike_vertical", label: "Bicicleta Vertical (Ergo)" },
-  { id: "eliptico", label: "Elíptico (Transport)" },
-  { id: "esteira_inclinada", label: "Esteira (Caminhada Inclinada)" },
-  { id: "esteira_corrida", label: "Esteira (Corrida)" },
-  { id: "remo", label: "Remo (Ergômetro)" },
-  { id: "escada", label: "Escada (StairMaster)" }
-];
-
-const CARDIO_DAY_PRESETS = {
-  seg: {
-    badge: "SEG • SUP A",
-    targetMin: 20,
-    targetLabel: "20–25 min • Zona 2",
-    defaultMachine: "eliptico",
-    defaultZone: "z2",
-    recommended: "Elíptico ou Bicicleta Vertical",
-    tip: "Pós-superior: mantenha ritmo constante em Zona 2 (esforço 5–6/10) para ganhar fôlego sem pesar as pernas."
-  },
-  ter: {
-    badge: "TER • INF A",
-    targetMin: 15,
-    targetLabel: "15 min • Recuperação",
-    defaultMachine: "bike_horizontal",
-    defaultZone: "z1",
-    recommended: "Bicicleta Horizontal (Reclinada)",
-    tip: "Pós-treino de pernas: giro leve na bicicleta horizontal com encosto para ativar circulação e poupar joelhos e lombar."
-  },
-  qui: {
-    badge: "QUI • PRÉ-JOGO 22h",
-    targetMin: 10,
-    targetLabel: "10–15 min • Muito Leve",
-    defaultMachine: "bike_horizontal",
-    defaultZone: "z1",
-    recommended: "Bicicleta Horizontal (Reclinada)",
-    tip: "Dia de society às 22h: o jogo já conta como cardio intenso. Faça só 10–15 min bem leves se quiser soltar a musculatura."
-  },
-  sex: {
-    badge: "SEX • INF B",
-    targetMin: 15,
-    targetLabel: "15 min • Pós-Jogo",
-    defaultMachine: "bike_horizontal",
-    defaultZone: "z1",
-    recommended: "Bicicleta Horizontal (Reclinada)",
-    tip: "Pós-jogo de quinta e treino de pernas: carga leve na horizontal para acelerar a recuperação das pernas."
+export function saveExerciseNoteField(exId, field, value) {
+  if (!appState.exerciseNotes || typeof appState.exerciseNotes !== "object") {
+    appState.exerciseNotes = {};
   }
-};
-
-function getCardioKey(week, day) {
-  return `w${week}_${day}`;
-}
-
-function getCardioEntry(week, day) {
-  const preset = CARDIO_DAY_PRESETS[day] || CARDIO_DAY_PRESETS.seg;
-  const raw = (appState.cardioLogs && appState.cardioLogs[getCardioKey(week, day)]) || null;
-  if (!raw) {
-    return {
-      done: false,
-      machine: preset.defaultMachine,
-      minutes: "",
-      zone: preset.defaultZone,
-      stress: "",
-      notes: ""
-    };
+  const k = getExNoteKey(appState.currentWeek, appState.currentDay, exId);
+  const cur = appState.exerciseNotes[k] || { altVar: "", desc: "" };
+  cur[field] = String(value || "");
+  cur.updatedAt = new Date().toISOString();
+  appState.exerciseNotes[k] = cur;
+  saveState(true);
+  const badge = document.getElementById(`obsSaved_${exId}`);
+  if (badge) {
+    const filled = Boolean(cur.altVar.trim() || cur.desc.trim());
+    badge.textContent = filled ? "✓ Salvo" : "Opcional";
   }
-  return {
-    done: Boolean(raw.done),
-    machine: raw.machine || preset.defaultMachine,
-    minutes: raw.minutes !== undefined && raw.minutes !== null ? String(raw.minutes) : "",
-    zone: raw.zone || preset.defaultZone,
-    stress: raw.stress !== undefined && raw.stress !== null ? String(raw.stress) : "",
-    notes: raw.notes || ""
-  };
-}
-
-function getPreviousCardioSummary(day) {
-  if (!appState.cardioLogs || typeof appState.cardioLogs !== "object") return "";
-  const curW = Number(appState.currentWeek) || 1;
-  let bestW = -1;
-  let bestObj = null;
-  Object.keys(appState.cardioLogs).forEach(k => {
-    const m = k.match(/^w(\d+)_([a-z]+)$/);
-    if (!m) return;
-    const w = Number(m[1]);
-    const d = m[2];
-    const obj = appState.cardioLogs[k];
-    if (d === day && w < curW && w > bestW && obj && (obj.done || obj.minutes || obj.stress)) {
-      bestW = w;
-      bestObj = obj;
-    }
-  });
-  if (!bestObj) return "";
-  const mach = CARDIO_MACHINES.find(x => x.id === bestObj.machine);
-  const parts = [mach ? mach.label : "Cardio"];
-  if (bestObj.minutes) parts.push(`${bestObj.minutes} min`);
-  if (bestObj.stress) parts.push(`Estresse ${bestObj.stress}/10`);
-  return `📌 Último registro (S${bestW}): <strong>${parts.join(" • ")}</strong>`;
-}
-
-function buildCardioCardElement(day) {
-  const preset = CARDIO_DAY_PRESETS[day];
-  if (!preset) return null;
-  const entry = getCardioEntry(appState.currentWeek, day);
-  const hasFilled = Boolean(entry.done || entry.minutes || entry.stress || entry.notes.trim());
-  const prevStr = getPreviousCardioSummary(day);
-
-  const machineOptsHtml = CARDIO_MACHINES.map(m =>
-    `<option value="${m.id}" ${entry.machine === m.id ? "selected" : ""}>${m.label}</option>`
-  ).join("");
-
-  const stressBtnsHtml = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => {
-    const active = Number(entry.stress) === n;
-    const tone = n <= 4 ? "low" : (n <= 7 ? "mid" : "high");
-    return `<button type="button" class="gwp-stress-btn tone-${tone} ${active ? "active" : ""}" onclick="setCardioStress(${n})">${n}</button>`;
-  }).join("");
-
-  const card = document.createElement("div");
-  card.id = "gwpCardioCard";
-  card.className = "ex-card gwp-card gwp-cardio-card" + (entry.done ? " gwp-card-done" : "");
-  card.innerHTML = `
-    <div class="gwp-card-progress"><div class="gwp-card-progress-fill" style="width:${entry.done ? 100 : (hasFilled ? 50 : 0)}%;"></div></div>
-    <div class="gwp-card-body">
-      <div class="gwp-cardio-head">
-        <div>
-          <div class="gwp-badges-row" style="margin-bottom:6px;">
-            <span class="ex-tag gwp-cardio-tag">🏃 CARDIO PÓS-TREINO</span>
-            <span class="gwp-meta-chip">${preset.badge}</span>
-            <span class="gwp-meta-chip">🎯 ${preset.targetLabel}</span>
-          </div>
-          <div class="ex-title" style="font-size:1rem;">Registro de Cardio do Dia</div>
-        </div>
-        <button type="button" id="cardioDoneBtn" class="gwp-cardio-done-btn ${entry.done ? "done" : ""}" onclick="toggleCardioDone()">
-          ${entry.done ? "✓ Feito" : "Marcar Feito"}
-        </button>
-      </div>
-
-      <div class="ex-obs gwp-obs" style="margin-top:8px;">
-        <strong>Recomendado hoje:</strong> ${preset.recommended}. ${preset.tip}
-      </div>
-
-      ${prevStr ? `<div class="ex-prev-history">${prevStr}</div>` : ""}
-
-      <div class="gwp-cardio-grid">
-        <label class="gwp-cardio-field gwp-cardio-field-full">
-          <span>Aparelho utilizado</span>
-          <select class="gwp-obs-input" onchange="saveCardioField('machine', this.value)">
-            ${machineOptsHtml}
-          </select>
-        </label>
-
-        <label class="gwp-cardio-field">
-          <span>Tempo (min)</span>
-          <input type="number" inputmode="numeric" min="0" max="180" class="gwp-obs-input"
-            placeholder="Ex: ${preset.targetMin}"
-            value="${escapeHtmlAttr(entry.minutes)}"
-            oninput="saveCardioField('minutes', this.value)" />
-        </label>
-
-        <label class="gwp-cardio-field">
-          <span>Intensidade</span>
-          <select class="gwp-obs-input" onchange="saveCardioField('zone', this.value)">
-            <option value="z1" ${entry.zone === "z1" ? "selected" : ""}>Leve (Recuperação • Z1)</option>
-            <option value="z2" ${entry.zone === "z2" ? "selected" : ""}>Moderado (Base • Z2)</option>
-            <option value="z3" ${entry.zone === "z3" ? "selected" : ""}>Forte (Tiros • Z3/Z4)</option>
-          </select>
-        </label>
-      </div>
-
-      <div class="gwp-cardio-stress-wrap">
-        <div class="gwp-obs-card-head" style="margin-bottom:6px;">
-          <span class="gwp-obs-card-title">⚡ Estresse / Cansaço nas pernas (1 a 10)</span>
-          <span class="gwp-obs-saved-pill" id="cardioSavedBadge">${entry.done ? "✓ Concluído" : (hasFilled ? "✓ Salvo" : "Opcional")}</span>
-        </div>
-        <div class="gwp-stress-row" id="cardioStressRow">${stressBtnsHtml}</div>
-      </div>
-
-      <div class="gwp-cardio-field" style="margin-top:8px;">
-        <span>Observação do cardio</span>
-        <textarea class="gwp-obs-textarea" rows="2"
-          placeholder="Ex: inclinação 7% a 5 km/h, pernas soltas, fôlego bom..."
-          oninput="saveCardioField('notes', this.value)">${escapeHtmlAttr(entry.notes)}</textarea>
-      </div>
-    </div>
-  `;
-  return card;
-}
-
-if (typeof window !== "undefined") {
-  window.saveCardioField = (field, value) => {
-    if (!appState.cardioLogs || typeof appState.cardioLogs !== "object") {
-      appState.cardioLogs = {};
-    }
-    const day = appState.currentDay;
-    const k = getCardioKey(appState.currentWeek, day);
-    const cur = getCardioEntry(appState.currentWeek, day);
-    cur[field] = String(value || "");
-    cur.updatedAt = new Date().toISOString();
-    appState.cardioLogs[k] = cur;
-    saveState(true);
-    const badge = document.getElementById("cardioSavedBadge");
-    if (badge) {
-      const filled = Boolean(cur.done || cur.minutes || cur.stress || cur.notes.trim());
-      badge.textContent = cur.done ? "✓ Concluído" : (filled ? "✓ Salvo" : "Opcional");
-    }
-  };
-
-  window.setCardioStress = (val) => {
-    if (!appState.cardioLogs || typeof appState.cardioLogs !== "object") {
-      appState.cardioLogs = {};
-    }
-    const day = appState.currentDay;
-    const k = getCardioKey(appState.currentWeek, day);
-    const cur = getCardioEntry(appState.currentWeek, day);
-    cur.stress = Number(cur.stress) === val ? "" : String(val);
-    cur.updatedAt = new Date().toISOString();
-    appState.cardioLogs[k] = cur;
-    saveState(true);
-    const row = document.getElementById("cardioStressRow");
-    if (row) {
-      row.querySelectorAll(".gwp-stress-btn").forEach((btn, idx) => {
-        btn.classList.toggle("active", Number(cur.stress) === idx + 1);
-      });
-    }
-    const badge = document.getElementById("cardioSavedBadge");
-    if (badge) {
-      const filled = Boolean(cur.done || cur.minutes || cur.stress || cur.notes.trim());
-      badge.textContent = cur.done ? "✓ Concluído" : (filled ? "✓ Salvo" : "Opcional");
-    }
-  };
-
-  window.toggleCardioDone = () => {
-    if (!appState.cardioLogs || typeof appState.cardioLogs !== "object") {
-      appState.cardioLogs = {};
-    }
-    const day = appState.currentDay;
-    const preset = CARDIO_DAY_PRESETS[day] || CARDIO_DAY_PRESETS.seg;
-    const k = getCardioKey(appState.currentWeek, day);
-    const cur = getCardioEntry(appState.currentWeek, day);
-    cur.done = !cur.done;
-    if (cur.done && !cur.minutes) {
-      cur.minutes = String(preset.targetMin);
-    }
-    cur.updatedAt = new Date().toISOString();
-    appState.cardioLogs[k] = cur;
-    saveState(true);
-    renderAll();
-  };
 }
 
 export function renderAll() {
@@ -754,6 +472,15 @@ export function renderAll() {
   if (listEl) {
     listEl.innerHTML = "";
     const allDayEx = getDayExercises(appState.currentDay);
+    const motionOn = isCardMotionOn();
+    const completedKeys = getCompletedCardKeysForCurrentDay();
+    const totalTopBlocks = allDayEx.length + 1; // exercícios + cardio
+    let completedTopBlocks = 0;
+
+    // Toolbar placeholder (preenchida após contar blocos concluídos)
+    const toolbarEl = document.createElement("div");
+    listEl.appendChild(toolbarEl);
+
     let exVisualIndex = 0;
 
     allDayEx.forEach(ex => {
@@ -761,7 +488,7 @@ export function renderAll() {
       const isMobility = ex.id.endsWith("_mob");
 
       if (isMobility) {
-        const mobSetsCount = 3;
+        const mobSetsCount = MOBILITY_SETS_COUNT;
         let completedExercisesCount = 0;
 
         const mobPhotoTasks = [];
@@ -772,83 +499,105 @@ export function renderAll() {
             const entry = appState.logs[getLogKey(appState.currentWeek, appState.currentDay, ex.id, o.id, s)] || { done: false };
             if (entry.done) doneSetsForThisMob++;
             setBtnsHtml += `
-              <button type="button" class="done-btn ${entry.done ? 'completed' : ''}"
+              <button type="button" class="done-btn ${entry.done ? "completed" : ""}"
                 onclick="toggleMobilitySet('${ex.id}', '${o.id}', ${s}, ${ex.rest})">
-                ${entry.done ? '✓ Série ' + s : 'Série ' + s}
+                ${entry.done ? "✓ Série " + s : "Série " + s}
               </button>
             `;
           }
           const isItemComplete = doneSetsForThisMob === mobSetsCount;
           if (isItemComplete) completedExercisesCount++;
+          const mobItemKey = getCollapseKey("mobitem", ex.id, o.id);
+          const isMobItemCollapsed = isItemComplete && !expandedCompletedCards.has(mobItemKey);
           const mobImgId = `gwpMobImg_${ex.id}_${o.id}`;
           mobPhotoTasks.push({ imgId: mobImgId, optId: o.id, label: o.label });
 
+          const mobDoneBarHtml = isItemComplete ? `
+            <div class="gwp-done-bar gwp-done-bar-sub" onclick="toggleCompletedCard('${mobItemKey}')" role="button" tabindex="0" aria-expanded="${!isMobItemCollapsed}">
+              <span class="gwp-done-bar-check">✓</span>
+              <span class="gwp-done-bar-info">
+                <span class="gwp-done-bar-title">${o.label}</span>
+                <span class="gwp-done-bar-meta">Mobilidade ${mIdx + 1} • ${mobSetsCount}/${mobSetsCount} séries</span>
+              </span>
+              <span class="gwp-done-bar-toggle">${isMobItemCollapsed ? "Ver ▾" : "Ocultar ▴"}</span>
+            </div>
+          ` : "";
+
           return `
-            <div class="mob-item-box gwp-mob-card ${isItemComplete ? 'mob-done' : ''}">
-              <div class="gwp-hero-box gwp-mob-hero ${isItemComplete ? 'is-done' : ''}" onclick="openMuscleModalForEx('${ex.id}', 'howto', '${o.id}')" role="button" tabindex="0" title="Toque para ver passo a passo, 2D e 3D">
-                <img id="${mobImgId}" class="gwp-poster-img gwp-hero-img" alt="${o.label}" loading="lazy" />
-                <div class="gwp-hero-grad"></div>
-                <div class="gwp-hero-top">
-                  <span class="gwp-poster-idx">MOBILIDADE ${mIdx + 1}</span>
-                  <div class="gwp-hero-top-right">
-                    <span class="gwp-count-pill ${isItemComplete ? 'done' : ''}">${isItemComplete ? '✓ ' : ''}${doneSetsForThisMob}/${mobSetsCount}</span>
-                    <button type="button" class="gwp-hero-motion-btn" onclick="togglePosterCarouselMotion(event)" title="${posterMotionOn ? 'Pausar movimento' : 'Ativar movimento'}">${posterMotionOn ? '⏸' : '▶'}</button>
+            <div class="mob-item-box gwp-mob-card ${isItemComplete ? "mob-done" : ""} ${isMobItemCollapsed ? "gwp-card-collapsed" : ""}">
+              ${mobDoneBarHtml}
+              <div class="gwp-card-collapsible">
+                <div class="gwp-hero-box gwp-mob-hero ${isItemComplete ? "is-done" : ""}" onclick="openMuscleModalForEx('${ex.id}', 'howto', '${o.id}')" role="button" tabindex="0" title="Toque para ver passo a passo, 2D e 3D">
+                  <img id="${mobImgId}" class="gwp-poster-img gwp-hero-img" alt="${o.label}" loading="lazy" />
+                  <div class="gwp-hero-grad"></div>
+                  <div class="gwp-hero-top">
+                    <span class="gwp-poster-idx">MOBILIDADE ${mIdx + 1}</span>
+                    <div class="gwp-hero-top-right">
+                      <span class="gwp-count-pill ${isItemComplete ? "done" : ""}">${isItemComplete ? "✓ " : ""}${doneSetsForThisMob}/${mobSetsCount}</span>
+                      <button type="button" class="gwp-hero-motion-btn" onclick="toggleCardMotion(event)" title="${motionOn ? "Pausar movimento" : "Ativar movimento"}">${motionOn ? "⏸" : "▶"}</button>
+                    </div>
+                  </div>
+                  <div class="gwp-poster-play">${isItemComplete ? "✓" : "▶"}</div>
+                  <div class="gwp-hero-bottom">
+                    <div class="gwp-mob-hero-title">${o.label}</div>
                   </div>
                 </div>
-                <div class="gwp-poster-play">${isItemComplete ? '✓' : '▶'}</div>
-                <div class="gwp-hero-bottom">
-                  <div class="gwp-mob-hero-title">${o.label}</div>
+                <div class="gwp-mob-body">
+                  <div class="gwp-mob-subrow">
+                    <div class="mob-item-status">${isItemComplete ? "✅ Concluída (" + mobSetsCount + "/" + mobSetsCount + ")" : "Alvo: " + ex.reps + " reps"}</div>
+                    <a class="yt-btn" href="https://www.youtube.com/results?search_query=${encodeURIComponent(o.yt)}" target="_blank" rel="noopener">▶ Vídeo</a>
+                  </div>
+                  <div class="mob-sets-row">${setBtnsHtml}</div>
                 </div>
-              </div>
-              <div class="gwp-mob-body">
-                <div class="gwp-mob-subrow">
-                  <div class="mob-item-status">${isItemComplete ? '✅ Concluída (' + mobSetsCount + '/' + mobSetsCount + ')' : 'Alvo: ' + ex.reps + ' reps'}</div>
-                  <a class="yt-btn" href="https://www.youtube.com/results?search_query=${encodeURIComponent(o.yt)}" target="_blank" rel="noopener">▶ Vídeo</a>
-                </div>
-                <div class="mob-sets-row">${setBtnsHtml}</div>
               </div>
             </div>
           `;
         }).join("");
 
-        const allMobDone = completedExercisesCount === opts.length;
+        const allMobDone = opts.length > 0 && completedExercisesCount === opts.length;
+        if (allMobDone) completedTopBlocks++;
+        const mobCardKey = getCollapseKey("ex", ex.id);
+        const isMobCardCollapsed = allMobDone && !expandedCompletedCards.has(mobCardKey);
         const mobPct = opts.length > 0 ? Math.round((completedExercisesCount / opts.length) * 100) : 0;
         const card = document.createElement("div");
-        card.className = "ex-card gwp-card" + (allMobDone ? " gwp-card-done" : "");
+        card.className = "ex-card gwp-card" + (allMobDone ? " gwp-card-done" : "") + (isMobCardCollapsed ? " gwp-card-collapsed" : "");
+
+        const mobBlockDoneBar = allMobDone ? `
+          <div class="gwp-done-bar" onclick="toggleCompletedCard('${mobCardKey}')" role="button" tabindex="0" aria-expanded="${!isMobCardCollapsed}">
+            <span class="gwp-done-bar-check">✓</span>
+            <span class="gwp-done-bar-info">
+              <span class="gwp-done-bar-title">Sequência de Mobilidade</span>
+              <span class="gwp-done-bar-meta">${completedExercisesCount}/${opts.length} mobilidades concluídas • ${ex.muscleGroup}</span>
+            </span>
+            <button type="button" class="gwp-done-timer-pill" data-timer-mirror="exTimerBtn-${ex.id}" data-default-label="" onclick="event.stopPropagation(); toggleInlineTimer('exTimerBtn-${ex.id}', ${ex.rest})"></button>
+            <span class="gwp-done-bar-toggle">${isMobCardCollapsed ? "Ver ▾" : "Ocultar ▴"}</span>
+          </div>
+        ` : "";
+
         card.innerHTML = `
           <div class="gwp-card-progress"><div class="gwp-card-progress-fill" style="width:${mobPct}%;"></div></div>
-          <div class="gwp-card-body">
-            <div class="ex-header gwp-header" style="margin-bottom:8px;">
-              <div class="gwp-header-main">
-                <div class="gwp-badges-row">
-                  <span class="ex-tag">${ex.cat}</span>
-                  <button type="button" class="ex-muscle-badge" onclick="openMuscleModalForEx('${ex.id}', 'anatomy')" title="Ver anatomia e animação">💪 ${ex.muscleGroup}</button>
+          ${mobBlockDoneBar}
+          <div class="gwp-card-collapsible">
+            <div class="gwp-card-body">
+              <div class="ex-header gwp-header" style="margin-bottom:8px;">
+                <div class="gwp-header-main">
+                  <div class="gwp-badges-row">
+                    <span class="ex-tag">${ex.cat}</span>
+                    <button type="button" class="ex-muscle-badge" onclick="openMuscleModalForEx('${ex.id}', 'anatomy')" title="Ver anatomia e animação">💪 ${ex.muscleGroup}</button>
+                  </div>
+                  <div class="ex-title">Sequência de Mobilidade (${completedExercisesCount}/${opts.length} concluídas)</div>
                 </div>
-                <div class="ex-title">Sequência de Mobilidade (${completedExercisesCount}/${opts.length} concluídas)</div>
+                <button type="button" class="rest-trigger-btn gwp-rest-btn" id="exTimerBtn-${ex.id}" data-default-label="⏱️ ${ex.rest}s" onclick="toggleInlineTimer('exTimerBtn-${ex.id}', ${ex.rest})">⏱️ ${ex.rest}s</button>
               </div>
-              <button type="button" class="rest-trigger-btn gwp-rest-btn" id="exTimerBtn-${ex.id}" data-default-label="⏱️ ${ex.rest}s" onclick="toggleInlineTimer('exTimerBtn-${ex.id}', ${ex.rest})">⏱️ ${ex.rest}s</button>
+              <div class="ex-obs gwp-obs">${ex.obs}</div>
+              ${buildObservationCardHtml(ex.id)}
+              <div class="gwp-mob-list">${mobItemsHtml}</div>
             </div>
-            <div class="ex-obs gwp-obs">${ex.obs}</div>
-            ${buildObservationCardHtml(ex.id)}
-            <div class="gwp-mob-list">${mobItemsHtml}</div>
           </div>
         `;
         listEl.appendChild(card);
 
-        mobPhotoTasks.forEach(t => {
-          fetchPosterPhotoUrls(t.optId, t.label).then(urls => {
-            const imgEl = document.getElementById(t.imgId);
-            if (!imgEl || !urls || !urls.length) return;
-            imgEl.src = urls[0];
-            imgEl.dataset.url0 = urls[0];
-            if (urls[1]) {
-              imgEl.dataset.url1 = urls[1];
-              const pre = new Image();
-              pre.src = urls[1];
-            }
-            imgEl.classList.add("loaded");
-          }).catch(() => {});
-        });
+        mobPhotoTasks.forEach(t => hydrateCardPhoto(t.imgId, t.optId, t.label));
         return;
       }
 
@@ -856,7 +605,7 @@ export function renderAll() {
 
       const optionsHtml = opts.map(o => `
         <div class="equip-row">
-          <button type="button" class="equip-chip ${o.id === activeOpt.id ? 'selected' : ''}" onclick="selectEquipment('${ex.id}', '${o.id}')">
+          <button type="button" class="equip-chip ${o.id === activeOpt.id ? "selected" : ""}" onclick="selectEquipment('${ex.id}', '${o.id}')">
             <span class="equip-radio"></span>
             <span>${o.label}</span>
           </button>
@@ -877,9 +626,9 @@ export function renderAll() {
           : `<small>${ex.reps} reps</small>`;
 
         setsHtml += `
-          <button type="button" class="ex-set-btn ${entry.done ? 'completed' : ''} ${isNextSet ? 'next-set' : ''}"
+          <button type="button" class="ex-set-btn ${entry.done ? "completed" : ""} ${isNextSet ? "next-set" : ""}"
             onclick="openSetModal('${ex.id}', '${activeOpt.id}', ${s})">
-            <span class="gwp-set-top">${entry.done ? '✓' : s}</span>
+            <span class="gwp-set-top">${entry.done ? "✓" : s}</span>
             <span class="gwp-set-lbl">Série ${s}</span>
             ${subText}
           </button>
@@ -888,79 +637,109 @@ export function renderAll() {
 
       const pctDone = effectiveSets > 0 ? Math.round((doneSetsCount / effectiveSets) * 100) : 0;
       const isExComplete = doneSetsCount === effectiveSets && effectiveSets > 0;
+      if (isExComplete) completedTopBlocks++;
+      const exCollapseKey = getCollapseKey("ex", ex.id);
+      const isExCollapsed = isExComplete && !expandedCompletedCards.has(exCollapseKey);
       const prevHistStr = getPreviousExerciseHistory(ex, appState.currentDay, activeOpt);
       const prevHistHtml = prevHistStr ? `<div class="ex-prev-history">${prevHistStr}</div>` : "";
       const card = document.createElement("div");
-      card.className = "ex-card gwp-card" + (isExComplete ? " gwp-card-done" : "");
+      card.className = "ex-card gwp-card" + (isExComplete ? " gwp-card-done" : "") + (isExCollapsed ? " gwp-card-collapsed" : "");
       exVisualIndex++;
       const heroImgId = `gwpHeroImg_${ex.id}`;
+
+      const exDoneBarHtml = isExComplete ? `
+        <div class="gwp-done-bar" onclick="toggleCompletedCard('${exCollapseKey}')" role="button" tabindex="0" aria-expanded="${!isExCollapsed}">
+          <span class="gwp-done-bar-check">✓</span>
+          <span class="gwp-done-bar-info">
+            <span class="gwp-done-bar-title">${exVisualIndex}. ${activeOpt.label}</span>
+            <span class="gwp-done-bar-meta">${buildExerciseDoneSummary(ex, activeOpt, effectiveSets)}</span>
+          </span>
+          <button type="button" class="gwp-done-timer-pill" data-timer-mirror="exTimerBtn-${ex.id}" data-default-label="" onclick="event.stopPropagation(); toggleInlineTimer('exTimerBtn-${ex.id}', ${ex.rest})"></button>
+          <span class="gwp-done-bar-toggle">${isExCollapsed ? "Ver ▾" : "Ocultar ▴"}</span>
+        </div>
+      ` : "";
+
       card.innerHTML = `
         <div class="gwp-card-progress"><div class="gwp-card-progress-fill" style="width:${pctDone}%;"></div></div>
-        <div class="gwp-hero-box ${isExComplete ? 'is-done' : ''}" onclick="openMuscleModalForEx('${ex.id}', 'howto', '${activeOpt.id}')" role="button" tabindex="0" title="Toque para ver foto grande, 3D e passo a passo">
-          <img id="${heroImgId}" class="gwp-poster-img gwp-hero-img" alt="${activeOpt.label}" loading="lazy" />
-          <div class="gwp-hero-grad"></div>
-          <div class="gwp-hero-top">
-            <div class="gwp-hero-top-left">
-              <span class="gwp-poster-idx">EXERCÍCIO ${exVisualIndex}</span>
-              <div class="gwp-badges-row" style="margin-bottom:0;">
-                <span class="ex-tag">${ex.cat}</span>
-                <button type="button" class="ex-muscle-badge" onclick="event.stopPropagation(); openMuscleModalForEx('${ex.id}', 'anatomy')" title="Ver anatomia e animação">💪 ${ex.muscleGroup}</button>
-                ${adaptTags.length ? `<span class="adapted-badge">${adaptTags.join(' • ')}</span>` : ''}
+        ${exDoneBarHtml}
+        <div class="gwp-card-collapsible">
+          <div class="gwp-hero-box ${isExComplete ? "is-done" : ""}" onclick="openMuscleModalForEx('${ex.id}', 'howto', '${activeOpt.id}')" role="button" tabindex="0" title="Toque para ver foto grande, 3D e passo a passo">
+            <img id="${heroImgId}" class="gwp-poster-img gwp-hero-img" alt="${activeOpt.label}" loading="lazy" />
+            <div class="gwp-hero-grad"></div>
+            <div class="gwp-hero-top">
+              <div class="gwp-hero-top-left">
+                <span class="gwp-poster-idx">EXERCÍCIO ${exVisualIndex}</span>
+                <div class="gwp-badges-row" style="margin-bottom:0;">
+                  <span class="ex-tag">${ex.cat}</span>
+                  <button type="button" class="ex-muscle-badge" onclick="event.stopPropagation(); openMuscleModalForEx('${ex.id}', 'anatomy')" title="Ver anatomia e animação">💪 ${ex.muscleGroup}</button>
+                  ${adaptTags.length ? `<span class="adapted-badge">${adaptTags.join(" • ")}</span>` : ""}
+                </div>
+              </div>
+              <div class="gwp-hero-top-right">
+                <span class="gwp-count-pill ${isExComplete ? "done" : ""}">${isExComplete ? "✓ " : ""}${doneSetsCount}/${effectiveSets}</span>
+                <button type="button" class="gwp-hero-motion-btn" onclick="toggleCardMotion(event)" title="${motionOn ? "Pausar movimento" : "Ativar movimento"}">${motionOn ? "⏸" : "▶"}</button>
               </div>
             </div>
-            <div class="gwp-hero-top-right">
-              <span class="gwp-count-pill ${isExComplete ? 'done' : ''}">${isExComplete ? '✓ ' : ''}${doneSetsCount}/${effectiveSets}</span>
-              <button type="button" class="gwp-hero-motion-btn" onclick="togglePosterCarouselMotion(event)" title="${posterMotionOn ? 'Pausar movimento' : 'Ativar movimento'}">${posterMotionOn ? '⏸' : '▶'}</button>
+            <div class="gwp-poster-play">${isExComplete ? "✓" : "▶"}</div>
+            <div class="gwp-hero-bottom">
+              <div class="gwp-hero-title">${activeOpt.label}</div>
             </div>
           </div>
-          <div class="gwp-poster-play">${isExComplete ? '✓' : '▶'}</div>
-          <div class="gwp-hero-bottom">
-            <div class="gwp-hero-title">${activeOpt.label}</div>
-          </div>
-        </div>
-        <div class="gwp-card-body">
-        <div class="ex-meta gwp-meta-bar">
-          <div class="gwp-meta-chips">
-            <span class="gwp-meta-chip">🎯 ${ex.reps}</span>
-            <span class="gwp-meta-chip">🔥 RIR ${effectiveRir}</span>
-          </div>
-          <button type="button" class="rest-trigger-btn gwp-rest-btn" id="exTimerBtn-${ex.id}" data-default-label="⏱️ ${ex.rest}s" onclick="toggleInlineTimer('exTimerBtn-${ex.id}', ${ex.rest})">⏱️ ${ex.rest}s</button>
-        </div>
-        ${prevHistHtml}
-        <div class="ex-sets-grid gwp-sets-grid">${setsHtml}</div>
-        <div class="ex-obs gwp-obs">${getVariationObs(activeOpt, ex)}</div>
-        ${buildObservationCardHtml(ex.id)}
-        ${opts.length > 1 ? `
-          <details class="gwp-equip-details">
-            <summary class="gwp-equip-summary">
-              <span>🔄 Trocar aparelho / variação (${opts.length} opções)</span>
-              <span class="gwp-equip-chev">▾</span>
-            </summary>
-            <div class="equip-selector-box gwp-equip-inner">
-              <div class="equip-options">${optionsHtml}</div>
+          <div class="gwp-card-body">
+            <div class="ex-meta gwp-meta-bar">
+              <div class="gwp-meta-chips">
+                <span class="gwp-meta-chip">🎯 ${ex.reps}</span>
+                <span class="gwp-meta-chip">🔥 RIR ${effectiveRir}</span>
+              </div>
+              <button type="button" class="rest-trigger-btn gwp-rest-btn" id="exTimerBtn-${ex.id}" data-default-label="⏱️ ${ex.rest}s" onclick="toggleInlineTimer('exTimerBtn-${ex.id}', ${ex.rest})">⏱️ ${ex.rest}s</button>
             </div>
-          </details>
-        ` : ''}
+            ${prevHistHtml}
+            <div class="ex-sets-grid gwp-sets-grid">${setsHtml}</div>
+            <div class="ex-obs gwp-obs">${getVariationObs(activeOpt, ex)}</div>
+            ${buildObservationCardHtml(ex.id)}
+            ${opts.length > 1 ? `
+              <details class="gwp-equip-details">
+                <summary class="gwp-equip-summary">
+                  <span>🔄 Trocar aparelho / variação (${opts.length} opções)</span>
+                  <span class="gwp-equip-chev">▾</span>
+                </summary>
+                <div class="equip-selector-box gwp-equip-inner">
+                  <div class="equip-options">${optionsHtml}</div>
+                </div>
+              </details>
+            ` : ""}
+          </div>
         </div>
       `;
       listEl.appendChild(card);
 
-      fetchPosterPhotoUrls(activeOpt.id, activeOpt.label).then(urls => {
-        const imgEl = document.getElementById(heroImgId);
-        if (!imgEl || !urls || !urls.length) return;
-        imgEl.src = urls[0];
-        imgEl.dataset.url0 = urls[0];
-        if (urls[1]) {
-          imgEl.dataset.url1 = urls[1];
-          const pre = new Image();
-          pre.src = urls[1];
-        }
-        imgEl.classList.add("loaded");
-      }).catch(() => {});
+      hydrateCardPhoto(heroImgId, activeOpt.id, activeOpt.label);
     });
-    const cardioCard = buildCardioCardElement(appState.currentDay);
+
+    const cardioDone = isCardioDone(appState.currentWeek, appState.currentDay);
+    if (cardioDone) completedTopBlocks++;
+    const cardioKey = getCollapseKey("cardio", "day");
+    const isCardioCollapsed = cardioDone && !expandedCompletedCards.has(cardioKey);
+    const cardioCard = buildCardioCardElement(appState.currentDay, {
+      isCollapsed: isCardioCollapsed,
+      collapseKey: cardioKey
+    });
     if (cardioCard) listEl.appendChild(cardioCard);
-    syncPosterMotionTimer();
+
+    if (completedKeys.length > 0) {
+      const allExpanded = completedKeys.every(k => expandedCompletedCards.has(k));
+      toolbarEl.className = "gwp-done-toolbar";
+      toolbarEl.innerHTML = `
+        <span class="gwp-done-toolbar-info">✅ ${completedTopBlocks}/${totalTopBlocks} concluídos</span>
+        <button type="button" class="gwp-done-toolbar-btn" onclick="toggleAllCompletedCards()">
+          ${allExpanded ? "▴ Recolher concluídos" : "▾ Expandir concluídos"}
+        </button>
+      `;
+    } else {
+      toolbarEl.remove();
+    }
+
+    syncCardMotionTimer();
   }
 
   const fDay = appState.fatigueContextDay || ((appState.currentDay === "sex") ? "sex" : "seg");
@@ -1119,10 +898,22 @@ export function saveSetModalAndStartTimer() {
     }
   }
 
+  let doneCountAfter = 0;
+  for (let s = 1; s <= ctx.totalSets; s++) {
+    if (appState.logs[getLogKey(appState.currentWeek, appState.currentDay, ctx.exId, ctx.optId, s)]?.done) doneCountAfter++;
+  }
+  const justCompletedEx = ctx.totalSets > 0 && doneCountAfter === ctx.totalSets;
+  if (justCompletedEx) {
+    expandedCompletedCards.delete(getCollapseKey("ex", ctx.exId));
+  }
+
   saveState(true);
   closeSetModal();
   renderAll();
-  startInlineTimer('exTimerBtn-' + ctx.exId, ctx.restSec);
+  startInlineTimer("exTimerBtn-" + ctx.exId, ctx.restSec);
+  if (justCompletedEx) {
+    showToast(`✅ Concluído e recolhido: ${ctx.label}`);
+  }
   scheduleBackgroundBackup();
 }
 
@@ -1132,6 +923,7 @@ export function unmarkSetFromModal() {
   const ctx = activeSetModalCtx;
   const k = getLogKey(appState.currentWeek, appState.currentDay, ctx.exId, ctx.optId, ctx.setNum);
   if (appState.logs[k]) appState.logs[k].done = false;
+  expandedCompletedCards.delete(getCollapseKey("ex", ctx.exId));
   saveState(true);
   closeSetModal();
   renderAll();
@@ -1149,18 +941,39 @@ export function toggleMobilitySet(exId, optId, setNum, restSec) {
     appState.logs[k] = { week: appState.currentWeek, day: dayObj.name, exercise: opt.label, equipment: opt.label, set: setNum, weight: "0", reps: ex.reps, rir: "-", done: false };
   }
   appState.logs[k].done = !appState.logs[k].done;
+
+  let doneCount = 0;
+  for (let s = 1; s <= MOBILITY_SETS_COUNT; s++) {
+    if (appState.logs[getLogKey(appState.currentWeek, appState.currentDay, exId, optId, s)]?.done) doneCount++;
+  }
+  const itemCompleted = appState.logs[k].done && doneCount === MOBILITY_SETS_COUNT;
+  if (itemCompleted) {
+    expandedCompletedCards.delete(getCollapseKey("mobitem", exId, optId));
+  }
+
+  // Verifica se toda a sequência de mobilidade foi concluída
+  const opts = getOptionsForEx(ex);
+  const allMobCompleted = opts.length > 0 && opts.every(o => {
+    let c = 0;
+    for (let s = 1; s <= MOBILITY_SETS_COUNT; s++) {
+      if (appState.logs[getLogKey(appState.currentWeek, appState.currentDay, exId, o.id, s)]?.done) c++;
+    }
+    return c === MOBILITY_SETS_COUNT;
+  });
+  if (allMobCompleted) {
+    expandedCompletedCards.delete(getCollapseKey("ex", exId));
+  }
+
   saveState(true);
   renderAll();
   scheduleBackgroundBackup();
 
   if (appState.logs[k].done) {
-    let doneCount = 0;
-    for (let s = 1; s <= 3; s++) {
-      if (appState.logs[getLogKey(appState.currentWeek, appState.currentDay, exId, optId, s)]?.done) doneCount++;
+    if (allMobCompleted) {
+      showToast("✅ Sequência de mobilidade concluída e recolhida!");
+    } else if (itemCompleted) {
+      showToast(`✅ Mobilidade concluída e recolhida: ${opt.label}`);
     }
-    if (doneCount === 3) {
-      showToast(`✅ Mobilidade concluída: ${opt.label}`);
-    }
-    startInlineTimer('exTimerBtn-' + exId, restSec || 30);
+    startInlineTimer("exTimerBtn-" + exId, restSec || 30);
   }
 }

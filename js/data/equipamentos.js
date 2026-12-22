@@ -286,14 +286,31 @@ export function getEquipIllustType(ex, activeOpt) {
 
 export function buildEquipmentSvg(type, customHeader) {
   const defs = `<defs>
-    <marker id="eqArrow" markerWidth="7" markerHeight="7" refX="5" refY="3.5" orient="auto"><polygon points="0 0, 7 3.5, 0 7" fill="#10b981"/></marker>
-    <marker id="eqArrowB" markerWidth="7" markerHeight="7" refX="5" refY="3.5" orient="auto"><polygon points="0 0, 7 3.5, 0 7" fill="#38bdf8"/></marker>
+    <pattern id="eqGrid" width="18" height="18" patternUnits="userSpaceOnUse">
+      <path d="M 18 0 L 0 0 0 18" fill="none" stroke="rgba(148,163,184,0.07)" stroke-width="1"/>
+    </pattern>
+    <linearGradient id="eqBgGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#111927"/>
+      <stop offset="100%" stop-color="#090e16"/>
+    </linearGradient>
+    <marker id="eqArrow" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto"><polygon points="0 0, 8 4, 0 8" fill="#00d084"/></marker>
+    <marker id="eqArrowB" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto"><polygon points="0 0, 8 4, 0 8" fill="#38bdf8"/></marker>
+    <marker id="eqArrowR" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto"><polygon points="0 0, 8 4, 0 8" fill="#f43f5e"/></marker>
   </defs>`;
-  const frame = `<rect x="4" y="4" width="292" height="192" rx="10" fill="#0f172a" stroke="#334155" stroke-width="1.5"/>`;
+  const frame = `<rect x="3" y="3" width="294" height="214" rx="12" fill="url(#eqBgGrad)" stroke="#293548" stroke-width="1.5"/>
+    <rect x="4" y="4" width="292" height="212" rx="11" fill="url(#eqGrid)"/>
+    <rect x="10" y="178" width="280" height="22" rx="7" fill="rgba(15,23,42,0.88)" stroke="rgba(51,65,85,0.75)" stroke-width="1"/>
+    <g font-size="7.4" font-weight="700">
+      <circle cx="24" cy="209" r="3" fill="#00d084"/><text x="31" y="211.5" fill="#94a3b8">Direção da Força</text>
+      <circle cx="118" cy="209" r="3" fill="#f43f5e"/><text x="125" y="211.5" fill="#94a3b8">Carga / Alvo</text>
+      <circle cx="198" cy="209" r="3" fill="#38bdf8"/><text x="205" y="211.5" fill="#94a3b8">Postura / Eixo</text>
+    </g>`;
   const titleTxt = (customHeader || "").slice(0, 44);
-  const hdr = (fb) => `<text x="150" y="21" text-anchor="middle" fill="#93c5fd" font-size="10.2" font-weight="800">${titleTxt || fb}</text>`;
-  const badge = (txt, col) => `<rect x="14" y="28" width="${Math.min(272, txt.length * 6.2 + 18)}" height="17" rx="8" fill="${col || '#1e293b'}" stroke="#475569" stroke-width="1"/><text x="23" y="40" fill="#f8fafc" font-size="9" font-weight="800">${txt}</text>`;
-  const floor = `<line x1="26" y1="174" x2="274" y2="174" stroke="#475569" stroke-width="3"/>`;
+  const hdr = (fb) => `<text x="150" y="20" text-anchor="middle" fill="#f8fafc" font-size="10.4" font-weight="800">${titleTxt || fb}</text>`;
+  const badge = (txt, col) => `<rect x="14" y="26" width="${Math.min(272, txt.length * 5.9 + 18)}" height="17" rx="8.5" fill="${col || '#1e293b'}" stroke="rgba(255,255,255,0.18)" stroke-width="1"/><text x="23" y="37.5" fill="#f8fafc" font-size="8.6" font-weight="800">${txt}</text>`;
+  const floor = `<line x1="22" y1="173" x2="278" y2="173" stroke="#475569" stroke-width="2.5" stroke-linecap="round"/>`;
+  const jt = (x, y) => `<circle cx="${x}" cy="${y}" r="3.2" fill="#f8fafc" stroke="#0f172a" stroke-width="1.4"/>`;
+  const tag = (x, y, txt, col = "#38bdf8") => `<rect x="${x}" y="${y}" width="${txt.length * 4.7 + 10}" height="13" rx="4" fill="rgba(10,14,19,0.86)" stroke="${col}" stroke-width="0.8"/><text x="${x + 5}" y="${y + 9.2}" fill="#f8fafc" font-size="7.4" font-weight="800">${txt}</text>`;
 
   const S = {
     // === MOBILIDADES ===
@@ -336,14 +353,20 @@ export function buildEquipmentSvg(type, customHeader) {
       <text x="150" y="190" text-anchor="middle" fill="#cbd5e1" font-size="9.2">Leve o joelho até a parede sem tirar o calcanhar do chão</text>`,
 
     mob_hip_9090: `${hdr("Mobilidade de Quadril 90/90 no Solo")}${badge("POSIÇÃO: Sentado no Tapete", "#1e3a8a")}${floor}
-      <circle cx="150" cy="70" r="10" fill="#cbd5e1"/>
-      <line x1="150" y1="82" x2="150" y2="134" stroke="#3b82f6" stroke-width="13" stroke-linecap="round"/>
-      <line x1="150" y1="134" x2="202" y2="146" stroke="#ef4444" stroke-width="10" stroke-linecap="round"/>
-      <line x1="202" y1="146" x2="184" y2="170" stroke="#94a3b8" stroke-width="9" stroke-linecap="round"/>
-      <line x1="150" y1="134" x2="98" y2="146" stroke="#ef4444" stroke-width="10" stroke-linecap="round"/>
-      <line x1="98" y1="146" x2="76" y2="168" stroke="#94a3b8" stroke-width="9" stroke-linecap="round"/>
-      <path d="M116,112 Q150,94 184,112" fill="none" stroke="#10b981" stroke-width="3" marker-end="url(#eqArrow)"/>
-      <text x="150" y="190" text-anchor="middle" fill="#cbd5e1" font-size="9.2">Gire ambos os joelhos de um lado ao outro com tronco ereto</text>`,
+      <circle cx="150" cy="74" r="10" fill="#e2e8f0" stroke="#0f172a" stroke-width="1.5"/>
+      <line x1="150" y1="84" x2="150" y2="132" stroke="#38bdf8" stroke-width="12" stroke-linecap="round"/>
+      <!-- Perna frente a 90° -->
+      <line x1="150" y1="132" x2="196" y2="146" stroke="#f43f5e" stroke-width="9.5" stroke-linecap="round"/>
+      <line x1="196" y1="146" x2="178" y2="168" stroke="#94a3b8" stroke-width="8.5" stroke-linecap="round"/>
+      <!-- Perna trás a 90° -->
+      <line x1="150" y1="132" x2="104" y2="146" stroke="#f43f5e" stroke-width="9.5" stroke-linecap="round"/>
+      <line x1="104" y1="146" x2="84" y2="168" stroke="#94a3b8" stroke-width="8.5" stroke-linecap="round"/>
+      ${jt(150,132)}${jt(196,146)}${jt(104,146)}
+      <!-- Seta de rotação alternada -->
+      <path d="M108,118 Q150,94 192,118" fill="none" stroke="#00d084" stroke-width="2.8" marker-end="url(#eqArrow)"/>
+      ${tag(184, 86, "Gire os 2 lados", "#00d084")}
+      ${tag(22, 118, "Joelhos 90°", "#f43f5e")}
+      <text x="150" y="190" text-anchor="middle" fill="#cbd5e1" font-size="9.2">Tronco alto • Alterne os joelhos de um lado ao outro sem arredondar lombar</text>`,
 
     mob_miniband: `${hdr("Ativação Glúteo Médio c/ Mini-band")}${badge("APARELHO: Mini-band nos Joelhos", "#065f46")}${floor}
       <circle cx="150" cy="54" r="10" fill="#cbd5e1"/>
@@ -994,27 +1017,49 @@ export function buildEquipmentSvg(type, customHeader) {
       <line x1="100" y1="106" x2="66" y2="106" stroke="#38bdf8" stroke-width="3" marker-end="url(#eqArrowB)"/>
       <text x="150" y="190" text-anchor="middle" fill="#cbd5e1" font-size="9.2">Barra deslizando rente às coxas • Quadril para trás</text>`,
 
-    rdl_db: `${hdr("Terra Romeno (RDL) c/ Halteres")}${badge("APARELHO: Par de Halteres", "#7f1d1d")}${floor}
-      <circle cx="192" cy="76" r="11" fill="#cbd5e1"/>
-      <line x1="180" y1="82" x2="112" y2="106" stroke="#3b82f6" stroke-width="13" stroke-linecap="round"/>
-      <line x1="112" y1="106" x2="136" y2="142" stroke="#ef4444" stroke-width="11" stroke-linecap="round"/>
-      <line x1="136" y1="142" x2="136" y2="172" stroke="#94a3b8" stroke-width="9" stroke-linecap="round"/>
-      <line x1="168" y1="88" x2="160" y2="142" stroke="#f8fafc" stroke-width="7" stroke-linecap="round"/>
-      <rect x="146" y="140" width="28" height="11" rx="4" fill="#ef4444" stroke="#fff" stroke-width="1.5"/>
-      <line x1="100" y1="106" x2="66" y2="106" stroke="#38bdf8" stroke-width="3" marker-end="url(#eqArrowB)"/>
-      <text x="150" y="190" text-anchor="middle" fill="#cbd5e1" font-size="9.2">Halteres rentes às laterais das coxas • Coluna 100% neutra</text>`,
+    rdl_db: `${hdr("RDL com Halteres (Dobradiça de Quadril)")}${badge("APARELHO: Par de Halteres", "#7f1d1d")}${floor}
+      <!-- Posição inicial em pé (tracejado) -->
+      <g opacity="0.30" stroke-dasharray="3 3">
+        <circle cx="152" cy="64" r="9" fill="none" stroke="#94a3b8" stroke-width="2"/>
+        <line x1="152" y1="74" x2="152" y2="118" stroke="#94a3b8" stroke-width="7" stroke-linecap="round"/>
+        <line x1="152" y1="118" x2="152" y2="171" stroke="#94a3b8" stroke-width="7" stroke-linecap="round"/>
+      </g>
+      <!-- Execução: quadril para trás + coluna 100% neutra -->
+      <line x1="100" y1="114" x2="164" y2="86" stroke="#38bdf8" stroke-width="11" stroke-linecap="round"/>
+      <line x1="100" y1="105" x2="162" y2="78" stroke="#38bdf8" stroke-width="1.6" stroke-dasharray="3 2"/>
+      <circle cx="176" cy="80" r="10" fill="#e2e8f0" stroke="#0f172a" stroke-width="1.5"/>
+      <line x1="100" y1="114" x2="122" y2="144" stroke="#f43f5e" stroke-width="10" stroke-linecap="round"/>
+      <line x1="122" y1="144" x2="122" y2="171" stroke="#94a3b8" stroke-width="9" stroke-linecap="round"/>
+      <line x1="152" y1="92" x2="144" y2="146" stroke="#f8fafc" stroke-width="6.5" stroke-linecap="round"/>
+      <rect x="130" y="143" width="28" height="12" rx="4" fill="#f43f5e" stroke="#fff" stroke-width="1.5"/>
+      ${jt(152,92)}${jt(100,114)}${jt(122,144)}
+      <!-- Setas de trajetória clara -->
+      <line x1="90" y1="114" x2="54" y2="114" stroke="#00d084" stroke-width="3" marker-end="url(#eqArrow)"/>
+      <line x1="168" y1="149" x2="168" y2="124" stroke="#00d084" stroke-width="2.5" marker-end="url(#eqArrow)"/>
+      ${tag(18, 96, "Quadril p/ trás", "#00d084")}
+      ${tag(172, 54, "Coluna neutra", "#38bdf8")}
+      ${tag(176, 140, "Halter rente", "#f43f5e")}
+      <text x="150" y="190" text-anchor="middle" fill="#cbd5e1" font-size="9.2">Empurre o quadril p/ trás • Joelho semiflexionado • Halteres rentes</text>`,
 
     // === LEG PRESS ===
-    leg_press_45: `${hdr("Leg Press 45° Tradicional")}${badge("APARELHO: Máquina Leg Press 45°", "#065f46")}${floor}
-      <line x1="68" y1="124" x2="118" y2="162" stroke="#64748b" stroke-width="10" stroke-linecap="round"/>
-      <line x1="178" y1="54" x2="226" y2="96" stroke="#64748b" stroke-width="10" stroke-linecap="round"/>
-      <line x1="146" y1="162" x2="236" y2="86" stroke="#475569" stroke-width="5"/>
-      <circle cx="72" cy="106" r="11" fill="#cbd5e1"/>
-      <line x1="82" y1="116" x2="122" y2="146" stroke="#3b82f6" stroke-width="13" stroke-linecap="round"/>
-      <line x1="122" y1="146" x2="152" y2="108" stroke="#ef4444" stroke-width="11" stroke-linecap="round"/>
-      <line x1="152" y1="108" x2="196" y2="74" stroke="#94a3b8" stroke-width="9" stroke-linecap="round"/>
-      <line x1="164" y1="126" x2="210" y2="88" stroke="#10b981" stroke-width="3" marker-end="url(#eqArrow)"/>
-      <text x="150" y="190" text-anchor="middle" fill="#cbd5e1" font-size="9.2">Lombar colada no banco • Não trave os joelhos no topo</text>`,
+    leg_press_45: `${hdr("Leg Press 45° (Hammer / Cybex)")}${badge("APARELHO: Leg Press 45°", "#0f766e")}${floor}
+      <!-- Estrutura do trilho 45° -->
+      <line x1="118" y1="164" x2="238" y2="66" stroke="#475569" stroke-width="7" stroke-linecap="round"/>
+      <line x1="212" y1="62" x2="246" y2="104" stroke="#94a3b8" stroke-width="8" stroke-linecap="round"/>
+      <circle cx="242" cy="64" r="14" fill="#334155" stroke="#f43f5e" stroke-width="2.5"/>
+      <!-- Encosto lombar apoiado -->
+      <line x1="68" y1="122" x2="112" y2="164" stroke="#334155" stroke-width="11" stroke-linecap="round"/>
+      <!-- Atleta -->
+      <circle cx="72" cy="108" r="9.5" fill="#e2e8f0" stroke="#0f172a" stroke-width="1.5"/>
+      <line x1="80" y1="116" x2="116" y2="150" stroke="#38bdf8" stroke-width="11" stroke-linecap="round"/>
+      <line x1="116" y1="150" x2="156" y2="116" stroke="#f43f5e" stroke-width="10" stroke-linecap="round"/>
+      <line x1="156" y1="116" x2="206" y2="86" stroke="#94a3b8" stroke-width="9" stroke-linecap="round"/>
+      ${jt(116,150)}${jt(156,116)}
+      <!-- Seta de empuxo 45° -->
+      <line x1="164" y1="90" x2="204" y2="58" stroke="#00d084" stroke-width="3" marker-end="url(#eqArrow)"/>
+      ${tag(14, 134, "Lombar colada", "#38bdf8")}
+      ${tag(110, 62, "Empurre 45°", "#00d084")}
+      <text x="150" y="190" text-anchor="middle" fill="#cbd5e1" font-size="9.2">Não descolar o quadril do banco • Não travar joelhos no topo</text>`,
 
     leg_press_45_uni: `${hdr("Leg Press 45° Unilateral")}${badge("APARELHO: Leg 45° (1 Perna por Vez)", "#065f46")}${floor}
       <line x1="68" y1="124" x2="118" y2="162" stroke="#64748b" stroke-width="10" stroke-linecap="round"/>
@@ -1284,7 +1329,8 @@ export function buildEquipmentSvg(type, customHeader) {
       <text x="150" y="190" text-anchor="middle" fill="#cbd5e1" font-size="9.2">Semi-ajoelhado trava o quadril • Zero rotação do tronco</text>`
   };
 
-  return `<svg viewBox="0 0 300 200" class="equip-illust-svg">${defs}${frame}${S[type] || S.mob_psoas_lunge}</svg>`;
+  const bodySvg = (S[type] || S.mob_psoas_lunge).replace(/y="190"([^>]*)font-size="9\.2"/g, 'y="192"$1font-size="8.6" font-weight="700" fill="#e2e8f0"');
+  return `<svg viewBox="0 0 300 220" class="equip-illust-svg">${defs}${frame}${bodySvg}</svg>`;
 }
 
 

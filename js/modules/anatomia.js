@@ -6,6 +6,9 @@ import { getEquipIllustType, buildEquipmentSvg, getHowToSteps } from "../data/eq
 import { appState, getDayExercises, getOptionsForEx, getActiveOption } from "../state.js";
 import { selectEquipment } from "./treino.js";
 import { mountMuscle3D, unmountMuscle3D, setMuscle3DView } from "./anatomia3d.js";
+import { PHOTO_IMG_BASE, getExercisePhotoEntry, getExercisePhotoUrls } from "./fotos.js";
+
+export { getExercisePhotoUrls };
 
 let howToVisualMode = "photo"; // "photo" (real), "3d" (anatomia 3D), "2d" (desenho SVG)
 let userPinnedVisualMode = false;
@@ -14,214 +17,6 @@ let photoToggleTimer = null;
 let photoActiveIdx = 0;
 let photoCurrentUrls = [];
 let photoAutoPlay = true;
-
-const PHOTO_DB_URLS = [
-  "https://cdn.jsdelivr.net/gh/yuhonas/free-exercise-db@main/dist/exercises.json",
-  "https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/dist/exercises.json"
-];
-const PHOTO_IMG_BASE = "https://cdn.jsdelivr.net/gh/yuhonas/free-exercise-db@main/exercises/";
-
-let _photoDbPromise = null;
-function loadExercisePhotoDb() {
-  if (_photoDbPromise) return _photoDbPromise;
-  _photoDbPromise = (async () => {
-    for (const url of PHOTO_DB_URLS) {
-      try {
-        const res = await fetch(url, { cache: "force-cache" });
-        if (res.ok) {
-          const data = await res.json();
-          if (Array.isArray(data) && data.length) return data;
-        }
-      } catch (_) {}
-    }
-    return [];
-  })();
-  return _photoDbPromise;
-}
-
-const EQUIP_PHOTO_QUERIES = {
-  // SEG - Sup A
-  rolo: "Upper Back-SMR",
-  rot4: "Cat Stretch",
-  disloc: "Shoulder Stretch",
-  sup_inc_halt: "Incline Dumbbell Press",
-  sup_halt: "Dumbbell Bench Press",
-  sup_bar: "Barbell Bench Press - Medium Grip",
-  sup_maq: "Machine Bench Press",
-  sup_hoist: "Leverage Chest Press",
-  rem_cav_apoio: "Lying T-Bar Row",
-  rem_banco45: "Dumbbell Incline Row",
-  rem_maq_art: "Leverage Iso Row",
-  rem_curv_bar: "Bent Over Barbell Row",
-  rem_cav_livre: "T-Bar Row with Handle",
-  des_halt: "Seated Dumbbell Press",
-  des_maq: "Leverage Shoulder Press",
-  des_barra: "Seated Barbell Military Press",
-  pux_pron: "Wide-Grip Lat Pulldown",
-  pux_neut: "Close-Grip Front Lat Pulldown",
-  ele_halt_sent: "Seated Side Lateral Raise",
-  ele_polia: "Cable Seated Lateral Raise",
-  ele_maq_pan: "Side Lateral Raise",
-  ele_halt_pe: "Side Lateral Raise",
-  tri_testa_halt: "Lying Dumbbell Tricep Extension",
-  tri_testa_polia: "Cable Lying Triceps Extension",
-  tri_testa_w: "EZ-Bar Skullcrusher",
-  bic_halt_sent: "Alternate Incline Dumbbell Curl",
-  bic_mart_sent: "Hammer Curls",
-  bic_polia: "Cable Hammer Curls - Rope Attachment",
-  bic_bar_w: "EZ-Bar Curl",
-
-  // TER - Inf A
-  mob_torn: "Seated Calf Stretch",
-  mob_9090: "Groin and Back Stretch",
-  mob_band: "Side Lying Hip Raise",
-  aga_hack: "Hack Squat",
-  aga_pend: "Hack Squat",
-  aga_belt: "Barbell Squat",
-  aga_livre: "Barbell Full Squat",
-  pos_hip_maq: "Barbell Hip Thrust",
-  pos_hip_bar: "Barbell Hip Thrust",
-  pos_hip_smith: "Barbell Hip Thrust",
-  pos_rdl_bar: "Romanian Deadlift",
-  pos_rdl_halt: "Romanian Deadlift With Dumbbells",
-  leg_45: "Leg Press",
-  leg_horiz: "Leg Press",
-  leg_art: "Leg Press",
-  fle_mesa: "Lying Leg Curls",
-  fle_unilat: "Standing Leg Curl",
-  pan_leg45: "Calf Press On The Leg Press Machine",
-  pan_leg_h: "Calf Press On The Leg Press Machine",
-  pan_sent: "Seated Calf Raise",
-  pan_pe_maq: "Standing Calf Raises",
-  pan_smith: "Smith Machine Calf Raise",
-  cor_birddog: "Superman",
-  cor_sideplank: "Side Bridge",
-  cor_deadbug: "Dead Bug",
-  cor_roda: "Ab Roller",
-  cor_prancha: "Plank",
-
-  // QUI - Sup B + Jogo
-  qui_psoas: "Kneeling Hip Flexor",
-  qui_cossack: "Side Lunge",
-  qui_escap: "Band Pull Apart",
-  qui_sup_halt: "Incline Dumbbell Press",
-  qui_sup_maq: "Leverage Incline Chest Press",
-  qui_sup_smith: "Smith Machine Incline Bench Press",
-  qui_bar_livre: "Pullups",
-  qui_bar_grav: "Band Assisted Pull-Up",
-  qui_pux_art: "Full Range-Of-Motion Lat Pulldown",
-  qui_rem_serr: "One-Arm Dumbbell Row",
-  qui_rem_maq_uni: "Leverage Iso Row",
-  qui_rem_baixa: "Seated Cable Rows",
-  qui_cru_maq: "Reverse Machine Flyes",
-  qui_cru_pol: "Cable Rear Delt Fly",
-  qui_facepull: "Face Pull",
-  qui_ele_pol: "One-Arm Side Laterals",
-  qui_ele_maq: "Seated Side Lateral Raise",
-  qui_ele_halt: "Seated Side Lateral Raise",
-  qui_bic_inc: "Incline Dumbbell Curl",
-  qui_bic_scott_m: "Machine Preacher Curls",
-  qui_bic_scott_w: "Preacher Curl",
-  qui_tri_corda: "Triceps Pushdown - Rope Attachment",
-  qui_tri_barra_v: "Triceps Pushdown - V-Bar Attachment",
-
-  // SEX - Inf B
-  sex_lib_mio: "Quadriceps-SMR",
-  sex_cat_cow: "Cat Stretch",
-  sex_wgs: "World's Greatest Stretch",
-  sex_leg_uni_45: "Single Leg Press",
-  sex_leg_uni_h: "Single Leg Press",
-  sex_bulg_apoio: "Single Leg Split Squat",
-  sex_bulg_halt: "Dumbbell Lunges",
-  sex_bulg_smith: "Smith Single-Leg Split Squat",
-  sex_ext_bilat: "Leg Extensions",
-  sex_ext_iso: "Leg Extensions",
-  sex_ext_uni: "Single-Leg Leg Extension",
-  sex_fle_cad: "Seated Leg Curl",
-  sex_fle_cad_uni: "Seated Leg Curl",
-  sex_fle_mesa: "Lying Leg Curls",
-  sex_cad_adu: "Thigh Adductor",
-  sex_cad_abd: "Thigh Abductor",
-  sex_copen: "Side Bridge",
-  sex_pan_sent: "Seated Calf Raise",
-  sex_pan_leg: "Calf Press On The Leg Press Machine",
-  sex_pal_pe: "Pallof Press",
-  sex_pal_ajo: "Pallof Press With Rotation"
-};
-
-const ILLUST_FALLBACK_QUERY = {
-  bench_incline: "Incline Dumbbell Press",
-  bench_flat: "Dumbbell Bench Press",
-  machine_press: "Machine Bench Press",
-  row_machine: "Leverage Iso Row",
-  row_free: "Bent Over Barbell Row",
-  shoulder_press: "Seated Dumbbell Press",
-  lat_pulldown: "Wide-Grip Lat Pulldown",
-  pullup: "Pullups",
-  lateral_raise: "Side Lateral Raise",
-  triceps_skull: "Lying Dumbbell Tricep Extension",
-  triceps_pushdown: "Triceps Pushdown - Rope Attachment",
-  biceps_curl: "Dumbbell Bicep Curl",
-  preacher_curl: "Preacher Curl",
-  rear_delt: "Reverse Machine Flyes",
-  hack_squat: "Hack Squat",
-  barbell_squat: "Barbell Full Squat",
-  hip_thrust: "Barbell Hip Thrust",
-  rdl: "Romanian Deadlift With Dumbbells",
-  leg_press: "Leg Press",
-  leg_extension: "Leg Extensions",
-  leg_curl: "Seated Leg Curl",
-  adductor: "Thigh Adductor",
-  calf_raise: "Seated Calf Raise",
-  bulgarian: "Single Leg Split Squat",
-  core_plank: "Plank",
-  pallof: "Pallof Press",
-  foam_roller: "Upper Back-SMR"
-};
-
-function normQuery(s) {
-  return String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
-}
-
-function findExercisePhotoEntry(db, optId, equipLabel, illustType) {
-  if (!Array.isArray(db) || !db.length) return null;
-  const target = EQUIP_PHOTO_QUERIES[optId] || ILLUST_FALLBACK_QUERY[illustType] || equipLabel || "";
-  const tNorm = normQuery(target);
-  if (!tNorm) return null;
-
-  // 1) Exact normalized match
-  const exact = db.find(e => e.images && e.images.length && normQuery(e.name) === tNorm);
-  if (exact) return exact;
-
-  // 2) Substring match
-  const sub = db.find(e => e.images && e.images.length && (normQuery(e.name).includes(tNorm) || tNorm.includes(normQuery(e.name))));
-  if (sub) return sub;
-
-  // 3) Token overlap score
-  const tokens = tNorm.split(" ").filter(w => w.length > 2);
-  let best = null, bestScore = 0;
-  for (const e of db) {
-    if (!e.images || !e.images.length) continue;
-    const eNorm = normQuery(e.name);
-    let score = 0;
-    for (const tk of tokens) {
-      if (eNorm.includes(tk)) score += 2;
-    }
-    if (score > bestScore) {
-      bestScore = score;
-      best = e;
-    }
-  }
-  return bestScore >= 2 ? best : null;
-}
-
-
-export async function getExercisePhotoUrls(optId, equipLabel, illustType) {
-  const db = await loadExercisePhotoDb();
-  const entry = findExercisePhotoEntry(db, optId, equipLabel, illustType);
-  if (!entry || !entry.images || !entry.images.length) return [];
-  return entry.images.slice(0, 2).map(p => PHOTO_IMG_BASE + p);
-}
 
 function stopPhotoToggleLoop() {
   if (photoToggleTimer !== null) {
@@ -265,11 +60,10 @@ async function mountRealExercisePhoto(opts) {
   const stage = document.getElementById("howtoPhotoStage");
   if (!stage) return;
 
-  const db = await loadExercisePhotoDb();
+  const entry = await getExercisePhotoEntry(opts.optId, opts.equipLabel, opts.illustType);
   // Confirm stage is still in DOM for this modal
   if (!document.getElementById("howtoPhotoStage")) return;
 
-  const entry = findExercisePhotoEntry(db, opts.optId, opts.equipLabel, opts.illustType);
   if (!entry || !entry.images || !entry.images.length) {
     stage.innerHTML = `
       <div style="font-size:0.72rem; color:#94a3b8; text-align:center; margin-bottom:6px;">📐 Exibindo esquema ilustrativo (foto indisponível para esta variação)</div>
@@ -811,7 +605,7 @@ export function renderHowToModalContent(opts) {
   unmountMuscle3D();
   lastHowToOpts = opts;
   if (!userPinnedVisualMode) {
-    howToVisualMode = opts.isMobility ? "2d" : "photo";
+    howToVisualMode = "photo";
   }
   const body = document.getElementById("muscleModalBody");
   const modeTabs = `

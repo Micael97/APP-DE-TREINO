@@ -18,11 +18,13 @@ Projeto particionado com **ES Modules nativos** (`<script type="module">`), pron
 - `js/data/anatomia-dados.js` — Músculos agonistas/sinergistas/antagonistas e tipos de animação biomecânica.
 
 ### Módulos de Funcionalidade (`js/modules/`)
-- `js/modules/treino.js` — Tela principal de treino, cronômetro da sessão e registro de cargas/séries.
+- `js/modules/treino.js` — Tela principal de treino, cronômetro da sessão, recolhimento automático de concluídos e registro de séries.
+- `js/modules/fotos.js` — Módulo centralizado de fotos reais (`free-exercise-db`), cache em memória e controlador único de animação dos cards.
+- `js/modules/cardio.js` — Registro de cardio pós-treino, presets por dia e recolhimento automático ao concluir.
 - `js/modules/fadiga.js` — Índice de Hooper, fadiga pós-jogo e banner de prontidão.
 - `js/modules/corpo.js` — Aba de dados corporais (peso, IMC, cintura/estatura, massa magra).
 - `js/modules/desempenho.js` — Gráficos SVG, métricas por grupo muscular e exclusão de histórico.
-- `js/modules/aquecimento.js` — Tela de aquecimento e marcação dos itens.
+- `js/modules/aquecimento.js` — Tela de aquecimento com recolhimento automático de etapas concluídas.
 - `js/modules/anatomia.js` — Modal de anatomia, animação 60fps e guia de execução.
 - `js/modules/calendario.js` — Modal de calendário semanal/mensal.
 - `js/modules/gerenciar.js` — Adicionar/remover exercícios customizados e gerenciar sessões salvas.

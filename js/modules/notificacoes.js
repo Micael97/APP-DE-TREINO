@@ -258,13 +258,21 @@ export function formatMmSs(sec) {
 }
 
 
+function getTimerTargets(btnId) {
+  if (!btnId) return [];
+  const targets = [];
+  const main = document.getElementById(btnId);
+  if (main) targets.push(main);
+  document.querySelectorAll(`[data-timer-mirror="${btnId}"]`).forEach(el => targets.push(el));
+  return targets;
+}
+
 export function resetActiveTimerBtnUI() {
   if (!activeTimerBtnId) return;
-  const btn = document.getElementById(activeTimerBtnId);
-  if (btn) {
+  getTimerTargets(activeTimerBtnId).forEach(btn => {
     btn.classList.remove("running", "finished");
     btn.textContent = btn.dataset.defaultLabel || "⏱️ Timer";
-  }
+  });
 }
 
 
@@ -308,12 +316,11 @@ export function tickInlineTimer() {
     timerEndTime = 0;
     releaseWakeLock();
 
-    const btn = activeTimerBtnId ? document.getElementById(activeTimerBtnId) : null;
-    if (btn) {
+    getTimerTargets(activeTimerBtnId).forEach(btn => {
       btn.classList.remove("running");
       btn.classList.add("finished");
       btn.textContent = "🔔 Pronto!";
-    }
+    });
     playBeep();
     sendAlarmNotification();
     showToast("🔔 Descanso finalizado! Próxima série!");
@@ -340,12 +347,13 @@ export function stopInlineTimer() {
 
 export function updateInlineTimerBtn() {
   if (!activeTimerBtnId) return;
-  const btn = document.getElementById(activeTimerBtnId);
-  if (btn) {
+  getTimerTargets(activeTimerBtnId).forEach(btn => {
     btn.classList.add("running");
     btn.classList.remove("finished");
-    btn.textContent = `⏳ ${formatMmSs(timerSeconds)} (Parar)`;
-  }
+    btn.textContent = btn.hasAttribute("data-timer-mirror")
+      ? `⏳ ${formatMmSs(timerSeconds)}`
+      : `⏳ ${formatMmSs(timerSeconds)} (Parar)`;
+  });
 }
 
 
