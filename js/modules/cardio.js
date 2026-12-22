@@ -1,5 +1,5 @@
 // Módulo dedicado ao registro de Cardio Pós-Treino (com recolhimento automático ao concluir)
-import { appState, saveState } from "../state.js";
+import { appState, saveState, getPriorWeeksChronological, escapeHtml } from "../state.js";
 
 export const CARDIO_MACHINES = [
   { id: "bike_horizontal", label: "Bicicleta Horizontal (Reclinada)" },
@@ -50,10 +50,6 @@ export const CARDIO_DAY_PRESETS = {
   }
 };
 
-function escapeHtmlAttr(str) {
-  return String(str || "").replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-}
-
 export function getCardioKey(week, day) {
   return `w${week}_${day}`;
 }
@@ -85,28 +81,25 @@ export function isCardioDone(week, day) {
   return Boolean(getCardioEntry(week, day).done);
 }
 
+export function getCardioMachineLabel(machineId) {
+  const mach = CARDIO_MACHINES.find(x => x.id === machineId);
+  return mach ? mach.label : "Cardio";
+}
+
 function getPreviousCardioSummary(day) {
   if (!appState.cardioLogs || typeof appState.cardioLogs !== "object") return "";
-  const curW = Number(appState.currentWeek) || 1;
-  let bestW = -1;
-  let bestObj = null;
-  Object.keys(appState.cardioLogs).forEach(k => {
-    const m = k.match(/^w(\d+)_([a-z]+)$/);
-    if (!m) return;
-    const w = Number(m[1]);
-    const d = m[2];
-    const obj = appState.cardioLogs[k];
-    if (d === day && w < curW && w > bestW && obj && (obj.done || obj.minutes || obj.stress)) {
-      bestW = w;
-      bestObj = obj;
+  const priorWeeks = getPriorWeeksChronological(appState.currentWeek);
+  for (let i = 0; i < priorWeeks.length; i++) {
+    const w = priorWeeks[i];
+    const obj = appState.cardioLogs[getCardioKey(w, day)];
+    if (obj && (obj.done || obj.minutes || obj.stress)) {
+      const parts = [getCardioMachineLabel(obj.machine)];
+      if (obj.minutes) parts.push(`${obj.minutes} min`);
+      if (obj.stress) parts.push(`Estresse ${obj.stress}/10`);
+      return `📌 Último registro (S${w}): <strong>${parts.join(" • ")}</strong>`;
     }
-  });
-  if (!bestObj) return "";
-  const mach = CARDIO_MACHINES.find(x => x.id === bestObj.machine);
-  const parts = [mach ? mach.label : "Cardio"];
-  if (bestObj.minutes) parts.push(`${bestObj.minutes} min`);
-  if (bestObj.stress) parts.push(`Estresse ${bestObj.stress}/10`);
-  return `📌 Último registro (S${bestW}): <strong>${parts.join(" • ")}</strong>`;
+  }
+  return "";
 }
 
 export function buildCardioCardElement(day, { isCollapsed = false, collapseKey = "" } = {}) {
@@ -182,7 +175,7 @@ export function buildCardioCardElement(day, { isCollapsed = false, collapseKey =
             <span>Tempo (min)</span>
             <input type="number" inputmode="numeric" min="0" max="180" class="gwp-obs-input"
               placeholder="Ex: ${preset.targetMin}"
-              value="${escapeHtmlAttr(entry.minutes)}"
+              value="${escapeHtml(entry.minutes)}"
               oninput="saveCardioField('minutes', this.value)" />
           </label>
 
@@ -208,7 +201,7 @@ export function buildCardioCardElement(day, { isCollapsed = false, collapseKey =
           <span>Observação do cardio</span>
           <textarea class="gwp-obs-textarea" rows="2"
             placeholder="Ex: inclinação 7% a 5 km/h, pernas soltas, fôlego bom..."
-            oninput="saveCardioField('notes', this.value)">${escapeHtmlAttr(entry.notes)}</textarea>
+            oninput="saveCardioField('notes', this.value)">${escapeHtml(entry.notes)}</textarea>
         </div>
       </div>
     </div>

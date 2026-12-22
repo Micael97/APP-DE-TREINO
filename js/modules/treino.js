@@ -17,7 +17,10 @@ import {
   getActiveOption,
   getEffectiveExerciseConfig,
   getLogKey,
-  getAllKnownWeeks
+  getPriorWeeksChronological,
+  parseNum,
+  parseRepsNumber,
+  escapeHtml
 } from "../state.js";
 import { isGameFatigueCheckRequired, renderHooperScale, updateDiagnosticBanner, renderFatigueHistory } from "./fadiga.js";
 import { startInlineTimer, updateAlarmOptionButtons, refreshActiveTimerUIIfRunning } from "./notificacoes.js";
@@ -265,7 +268,7 @@ export function toggleLombarSafe() {
 
 
 export function getPreviousExerciseHistory(ex, dayKey, activeOpt) {
-  const knownWeeks = getAllKnownWeeks().filter(w => w < appState.currentWeek).sort((a, b) => b - a);
+  const knownWeeks = getPriorWeeksChronological(appState.currentWeek);
   const targetOpt = activeOpt || getActiveOption(ex);
 
   // 1) Busca primeiro o histórico EXATO da variação selecionada
@@ -803,8 +806,80 @@ export function renderAll() {
 }
 
 
+function getHistoricalBestForOption(dayKey, exId, optId, excludeCurrentWeek = true) {
+  const weeks = excludeCurrentWeek ? getPriorWeeksChronological(appState.currentWeek) : [];
+  let bestWeight = 0;
+  let bestRepsAtBestW = 0;
+  let bestE1rm = 0;
+  let hadAny = false;
+  weeks.forEach(w => {
+    for (let s = 1; s <= 10; s++) {
+      const e = appState.logs[getLogKey(w, dayKey, exId, optId, s)];
+      if (!e || !e.done) continue;
+      const wVal = parseNum(e.weight);
+      const rVal = parseRepsNumber(e.reps);
+      if (wVal > 0) {
+        hadAny = true;
+        const e1rm = rVal > 0 ? wVal * (1 + rVal / 30) : wVal;
+        if (wVal > bestWeight || (wVal === bestWeight && rVal > bestRepsAtBestW)) {
+          bestWeight = wVal;
+          bestRepsAtBestW = rVal;
+        }
+        if (e1rm > bestE1rm) bestE1rm = e1rm;
+      }
+    }
+  });
+  return { hadAny, bestWeight, bestRepsAtBestW, bestE1rm };
+}
+
+function buildOverloadHint(prevEntry, targetRepsStr) {
+  if (!prevEntry) return "";
+  const prevW = parseNum(prevEntry.weight);
+  const prevR = parseRepsNumber(prevEntry.reps);
+  if (!prevW && !prevR) return "";
+  const rangeMatch = String(targetRepsStr || "").match(/(\d+)\s*[-–]\s*(\d+)/);
+  const maxTarget = rangeMatch ? Number(rangeMatch[2]) : 0;
+  const minTarget = rangeMatch ? Number(rangeMatch[1]) : 0;
+  if (prevW > 0 && maxTarget > 0 && prevR >= maxTarget) {
+    const nextW = prevW >= 40 ? prevW + 2.5 : prevW + 2;
+    return `🎯 Meta hoje: subir p/ ${nextW}kg × ${minTarget || prevR}`;
+  }
+  if (prevW > 0 && prevR > 0) {
+    return `🎯 Meta hoje: ${prevW}kg × ${prevR + 1}`;
+  }
+  return "";
+}
+
+export function nudgeSetModalInput(field, delta) {
+  const inputId = field === "weight" ? "modalWeightInput" : "modalRepsInput";
+  const el = document.getElementById(inputId);
+  if (!el) return;
+  const cur = parseNum(el.value);
+  const next = Math.max(0, Math.round((cur + Number(delta)) * 10) / 10);
+  el.value = field === "reps" ? String(Math.round(next)) : String(next);
+}
+
+export function applyPrevSetToModal() {
+  if (!activeSetModalCtx || !activeSetModalCtx.prevRef) return;
+  const { weight, reps } = activeSetModalCtx.prevRef;
+  const wEl = document.getElementById("modalWeightInput");
+  const rEl = document.getElementById("modalRepsInput");
+  if (wEl && weight !== "" && weight !== undefined) wEl.value = String(weight);
+  if (rEl && reps !== "" && reps !== undefined) rEl.value = String(reps);
+}
+
+export function handleSetModalKeydown(ev, field) {
+  if (ev.key !== "Enter") return;
+  ev.preventDefault();
+  if (field === "weight") {
+    const rEl = document.getElementById("modalRepsInput");
+    if (rEl) rEl.focus();
+  } else {
+    saveSetModalAndStartTimer();
+  }
+}
+
 export function openSetModal(exId, optId, setNum) {
-  const dayObj = WORKOUT_DB[appState.currentDay];
   const ex = getDayExercises(appState.currentDay).find(e => e.id === exId);
   if (!ex) return;
   const opt = getOptionsForEx(ex).find(o => o.id === optId) || getActiveOption(ex);
@@ -813,13 +888,17 @@ export function openSetModal(exId, optId, setNum) {
 
   // Busca referência de peso da série anterior no mesmo dia ou da semana anterior
   let suggestedWeight = entry.weight;
-  if (suggestedWeight === "" && setNum > 1) {
-    const prevSet = appState.logs[getLogKey(appState.currentWeek, appState.currentDay, exId, opt.id, setNum - 1)];
-    if (prevSet && prevSet.weight !== "") suggestedWeight = prevSet.weight;
+  let prevSameDaySet = null;
+  if (setNum > 1) {
+    const cand = appState.logs[getLogKey(appState.currentWeek, appState.currentDay, exId, opt.id, setNum - 1)];
+    if (cand && (cand.weight !== "" || cand.reps !== "")) {
+      prevSameDaySet = cand;
+      if (suggestedWeight === "" && cand.weight !== "") suggestedWeight = cand.weight;
+    }
   }
   let prevWeekEntry = null;
   let prevWeekNum = null;
-  const priorWeeks = getAllKnownWeeks().filter(w => w < appState.currentWeek).sort((a, b) => b - a);
+  const priorWeeks = getPriorWeeksChronological(appState.currentWeek);
   for (let i = 0; i < priorWeeks.length; i++) {
     const cand = appState.logs[getLogKey(priorWeeks[i], appState.currentDay, exId, opt.id, setNum)];
     if (cand && cand.done && (cand.weight || cand.reps)) {
@@ -828,9 +907,29 @@ export function openSetModal(exId, optId, setNum) {
       break;
     }
   }
+  if (suggestedWeight === "" && prevWeekEntry && prevWeekEntry.weight !== "") {
+    suggestedWeight = prevWeekEntry.weight;
+  }
 
+  const repeatSrc = prevSameDaySet && prevSameDaySet.done
+    ? { weight: prevSameDaySet.weight, reps: prevSameDaySet.reps, label: `Série ${setNum - 1}` }
+    : (prevWeekEntry ? { weight: prevWeekEntry.weight, reps: prevWeekEntry.reps, label: `S${prevWeekNum}` } : null);
+
+  const histBest = getHistoricalBestForOption(appState.currentDay, exId, opt.id, true);
   const effCfg = getEffectiveExerciseConfig(ex, appState.currentWeek, appState.currentDay);
-  activeSetModalCtx = { exId, optId: opt.id, setNum, restSec: ex.rest || 60, totalSets: effCfg.effectiveSets, label: opt.label, sheetName: ex.sheetName, rir: effCfg.effectiveRir, targetReps: ex.reps };
+  activeSetModalCtx = {
+    exId,
+    optId: opt.id,
+    setNum,
+    restSec: ex.rest || 60,
+    totalSets: effCfg.effectiveSets,
+    label: opt.label,
+    sheetName: ex.sheetName,
+    rir: effCfg.effectiveRir,
+    targetReps: ex.reps,
+    prevRef: repeatSrc,
+    histBest
+  };
 
   document.getElementById("setModalTitle").textContent = `Série #${setNum} de ${effCfg.effectiveSets}`;
   document.getElementById("setModalSub").textContent = opt.label;
@@ -842,10 +941,28 @@ export function openSetModal(exId, optId, setNum) {
 
   const refBox = document.getElementById("setModalPrevRef");
   if (prevWeekEntry && (prevWeekEntry.weight || prevWeekEntry.reps)) {
-    refBox.textContent = `📌 Última vez nesta variação (S${prevWeekNum}): ${prevWeekEntry.weight || 0}kg × ${prevWeekEntry.reps || 0}`;
+    const hint = buildOverloadHint(prevWeekEntry, ex.reps);
+    const prBadge = histBest.hadAny ? ` • 🏆 PR: ${histBest.bestWeight}kg×${histBest.bestRepsAtBestW || "?"}` : "";
+    refBox.innerHTML = `
+      <div>📌 Última vez (S${prevWeekNum}): <b>${escapeHtml(prevWeekEntry.weight || 0)}kg × ${escapeHtml(prevWeekEntry.reps || 0)}</b>${escapeHtml(prBadge)}</div>
+      ${hint ? `<div class="set-modal-overload-hint">${escapeHtml(hint)}</div>` : ""}
+    `;
+    refBox.classList.remove("hidden");
+  } else if (histBest.hadAny) {
+    refBox.innerHTML = `<div>🏆 Recorde anterior neste aparelho: <b>${histBest.bestWeight}kg × ${histBest.bestRepsAtBestW || "?"}</b></div>`;
     refBox.classList.remove("hidden");
   } else {
     refBox.classList.add("hidden");
+  }
+
+  const repeatBtn = document.getElementById("modalRepeatPrevBtn");
+  if (repeatBtn) {
+    if (repeatSrc && (repeatSrc.weight || repeatSrc.reps)) {
+      repeatBtn.textContent = `⚡ Repetir ${repeatSrc.label} (${repeatSrc.weight || 0}kg × ${repeatSrc.reps || 0})`;
+      repeatBtn.classList.remove("hidden");
+    } else {
+      repeatBtn.classList.add("hidden");
+    }
   }
 
   const unmarkBtn = document.getElementById("modalUnmarkBtn");
@@ -898,6 +1015,17 @@ export function saveSetModalAndStartTimer() {
     }
   }
 
+  // Detecta novo Recorde Pessoal (PR) neste aparelho
+  const wNum = parseNum(weightVal);
+  const rNum = parseRepsNumber(repsVal);
+  const hist = ctx.histBest;
+  const isNewPr = Boolean(
+    hist && hist.hadAny && wNum > 0 && (
+      wNum > hist.bestWeight ||
+      (wNum === hist.bestWeight && rNum > hist.bestRepsAtBestW)
+    )
+  );
+
   let doneCountAfter = 0;
   for (let s = 1; s <= ctx.totalSets; s++) {
     if (appState.logs[getLogKey(appState.currentWeek, appState.currentDay, ctx.exId, ctx.optId, s)]?.done) doneCountAfter++;
@@ -911,7 +1039,9 @@ export function saveSetModalAndStartTimer() {
   closeSetModal();
   renderAll();
   startInlineTimer("exTimerBtn-" + ctx.exId, ctx.restSec);
-  if (justCompletedEx) {
+  if (isNewPr) {
+    showToast(`🏆 NOVO PR! ${weightVal}kg × ${repsVal || "?"} em ${ctx.label}!`);
+  } else if (justCompletedEx) {
     showToast(`✅ Concluído e recolhido: ${ctx.label}`);
   }
   scheduleBackgroundBackup();

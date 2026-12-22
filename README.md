@@ -5,6 +5,7 @@ Projeto particionado com **ES Modules nativos** (`<script type="module">`), pron
 ## Mapa dos Arquivos (onde mexer em cada atualização)
 
 - `index.html` — Estrutura das abas, cabeçalho e modais (sem CSS nem JS inline).
+- `manifest.json` e `sw.js` — Suporte PWA para instalar na tela inicial, funcionar offline na academia e melhorar notificações.
 - `assets/logo.jpg` — Logo/ícone extraído do base64 original (evita duplicação no HTML).
 - `css/styles.css` — Todo o visual, cores, responsividade e animações.
 - `js/config.js` — URL padrão do Google Apps Script e chave do `localStorage`.

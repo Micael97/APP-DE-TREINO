@@ -12,6 +12,9 @@ import {
   scheduleBackgroundBackup,
   forceCloudSyncNow,
   autoSyncFromSheetsOnLoad,
+  flushPendingOfflineSync,
+  exportLocalBackupJson,
+  importLocalBackupJson,
   confirmResetAll,
   copyUpdatedAppsScript,
   saveScriptUrl,
@@ -26,6 +29,8 @@ import {
   testAlarmSoundAndVibrate,
   requestAlarmNotifications,
   toggleInlineTimer,
+  stopInlineTimer,
+  adjustInlineTimer,
   handleVisibilityChange
 } from "./modules/notificacoes.js";
 import {
@@ -103,6 +108,9 @@ import {
   closeSetModal,
   saveSetModalAndStartTimer,
   unmarkSetFromModal,
+  nudgeSetModalInput,
+  applyPrevSetToModal,
+  handleSetModalKeydown,
   toggleMobilitySet,
   toggleCompletedCard,
   toggleAllCompletedCards,
@@ -140,6 +148,8 @@ export function loadState() {
   if (!appState.logs) appState.logs = {};
   if (!appState.sessions) appState.sessions = {};
   if (!appState.gameWarmupDone) appState.gameWarmupDone = {};
+  if (!appState.exerciseNotes) appState.exerciseNotes = {};
+  if (!appState.cardioLogs) appState.cardioLogs = {};
   if (!appState.customExercises) appState.customExercises = { seg: [], ter: [], qui: [], sex: [] };
   if (!Array.isArray(appState.deletedExerciseIds)) appState.deletedExerciseIds = [];
   if (!appState.fatigue) appState.fatigue = {};
@@ -164,12 +174,19 @@ export function loadState() {
   migrateLegacyWeeksByDate();
   renderAll();
   renderGameWarmup();
-  autoSyncFromSheetsOnLoad();
+  autoSyncFromSheetsOnLoad().then(() => flushPendingOfflineSync());
+
+  // Registra Service Worker PWA para funcionamento offline na academia e notificações nativas
+  if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.register("./sw.js").catch(() => {});
+  }
 }
 
 // Expõe as funções usadas em atributos onclick/onchange/oninput do HTML no escopo global
 Object.assign(window, {
   addCustomExercise,
+  adjustInlineTimer,
+  applyPrevSetToModal,
   changeCalendarMonth,
   closeCalendarModal,
   closeDeleteHistoryModal,
@@ -186,9 +203,13 @@ Object.assign(window, {
   deleteExerciseById,
   deleteFatigueHistoryItem,
   deleteSavedSession,
+  exportLocalBackupJson,
   forceCloudSyncNow,
   formatTimeInput,
   goToCurrentCalendarWeek,
+  handleSetModalKeydown,
+  importLocalBackupJson,
+  nudgeSetModalInput,
   onPerfDateFilterInput,
   onPerfPeriodChange,
   openCalendarModal,
@@ -226,6 +247,7 @@ Object.assign(window, {
   setGameWarmupFilter,
   setHooperField,
   setWeek,
+  stopInlineTimer,
   switchMuscleModalMode,
   switchTab,
   syncToSheets,
@@ -251,5 +273,6 @@ Object.assign(window, {
   updateSessionMeta
 });
 
+window.addEventListener("online", () => flushPendingOfflineSync());
 document.addEventListener("visibilitychange", handleVisibilityChange);
 window.addEventListener("DOMContentLoaded", loadState);

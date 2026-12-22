@@ -11,12 +11,16 @@ import {
   getOptionsForEx,
   getLogKey,
   getAllKnownWeeks,
+  getRecentWeekWindow,
+  getWeekSortScore,
   parseNum,
   parseRepsNumber,
-  getCanonicalMuscleGroup
+  getCanonicalMuscleGroup,
+  escapeHtml
 } from "../state.js";
 import { renderAll } from "./treino.js";
 import { renderSheetsManager } from "./gerenciar.js";
+import { getCardioEntry, getCardioMachineLabel } from "./cardio.js";
 
 export function renderSvgHorizontalBars(containerId, labels, values, colors, unit = "kg") {
   const el = document.getElementById(containerId);
@@ -489,8 +493,7 @@ export function renderPerformanceTab(resetVarSelect = false) {
     if ([...sel.options].some(o => o.value === prevVal)) sel.value = prevVal;
   }
 
-  const wEnd = Math.max(appState.currentWeek, 4);
-  const windowWeeks = [wEnd - 3, wEnd - 2, wEnd - 1, wEnd].filter(w => w >= 1);
+  const windowWeeks = getRecentWeekWindow(appState.currentWeek, 4);
   const knownWeeks = getAllKnownWeeks();
   const muscleGroupsList = ["Peitoral", "Costas", "Ombros", "Bíceps", "Tríceps", "Quadríceps", "Posteriores / Glúteos", "Panturrilhas", "Core"];
   const groupVolumeTotals = {};
@@ -557,8 +560,8 @@ export function renderPerformanceTab(resetVarSelect = false) {
         <td><b>S${w}</b> ${dayLabels[d]}</td>
         <td>${sess.finished ? '<span style="color:#34d399;font-weight:800;">✅ Finalizado</span>' : '<span style="color:#fde68a;">Aberto</span>'}</td>
         <td>${formatDateBr(sess.date)}</td>
-        <td>${sess.startTime || '--:--'}${sess.endTime ? '–' + sess.endTime : ''}</td>
-        <td>${sess.durationMin ? sess.durationMin + ' min' : '--'}</td>
+        <td>${sess.startTime || "--:--"}${sess.endTime ? "–" + sess.endTime : ""}</td>
+        <td>${sess.durationMin ? sess.durationMin + " min" : "--"}</td>
         <td>${metricCell}</td>
       </tr>`;
     });
@@ -566,7 +569,7 @@ export function renderPerformanceTab(resetVarSelect = false) {
 
   const periodAvgWeight = periodWeightCount > 0 ? Math.round((periodWeightSum / periodWeightCount) * 10) / 10 : 0;
 
-  // Séries das 4 semanas da janela
+  // Séries das 4 semanas da janela (suporta virada de ano S52 -> S1)
   const windowVols = windowWeeks.map(w => daysOrder.reduce((acc, d) => acc + calcDayMetrics(w, d, selectedGroup).volume, 0));
   const windowWeights = windowWeeks.map(w => {
     let wMax = 0, wSum = 0, wCnt = 0;
@@ -588,6 +591,19 @@ export function renderPerformanceTab(resetVarSelect = false) {
   const curWeekMaxW = curWeekMetrics.reduce((mx, m) => Math.max(mx, m.maxWeight), 0);
   const curWeekFin = daysOrder.filter(d => ensureSessionObj(appState.currentWeek, d).finished).length;
 
+  const prevWeekNum = windowWeeks.length >= 2 ? windowWeeks[windowWeeks.length - 2] : null;
+  const prevWeekMetrics = prevWeekNum ? daysOrder.map(d => calcDayMetrics(prevWeekNum, d, selectedGroup)) : [];
+  const prevWeekVol = prevWeekMetrics.reduce((acc, m) => acc + m.volume, 0);
+  const prevWeekMaxW = prevWeekMetrics.reduce((mx, m) => Math.max(mx, m.maxWeight), 0);
+  let weekDeltaSuffix = "";
+  if (isPeso && prevWeekMaxW > 0 && curWeekMaxW > 0) {
+    const diff = Math.round((curWeekMaxW - prevWeekMaxW) * 10) / 10;
+    if (diff !== 0) weekDeltaSuffix = ` (${diff > 0 ? "+" : ""}${diff}kg vs S${prevWeekNum})`;
+  } else if (!isPeso && prevWeekVol > 0 && curWeekVol > 0) {
+    const pct = Math.round(((curWeekVol - prevWeekVol) / prevWeekVol) * 100);
+    if (pct !== 0) weekDeltaSuffix = ` (${pct > 0 ? "+" : ""}${pct}% vs S${prevWeekNum})`;
+  }
+
   const targetDaysDenom = period === "semanal" ? 4 : (period === "mensal" ? 16 : 0);
   document.getElementById("kpiFinishedCount").textContent = targetDaysDenom ? `${totalFinished} / ${targetDaysDenom}` : `${totalFinished}`;
   document.getElementById("kpiFinishedPct").textContent = targetDaysDenom
@@ -599,12 +615,12 @@ export function renderPerformanceTab(resetVarSelect = false) {
     if (kpiMetricLabel) kpiMetricLabel.textContent = "Maior Carga";
     document.getElementById("kpiTotalVolume").textContent = `${periodMaxWeight} kg`;
     document.getElementById("kpiTotalSets").textContent = `Média: ${periodAvgWeight} kg • ${totalSets} séries`;
-    document.getElementById("kpiWeekVolume").textContent = `Máx: ${curWeekMaxW} kg`;
+    document.getElementById("kpiWeekVolume").textContent = `Máx: ${curWeekMaxW} kg${weekDeltaSuffix}`;
   } else {
     if (kpiMetricLabel) kpiMetricLabel.textContent = "Volume Total";
     document.getElementById("kpiTotalVolume").textContent = `${totalVol.toLocaleString("pt-BR")} kg`;
     document.getElementById("kpiTotalSets").textContent = selectedGroup === "all" ? `${totalSets} séries concluídas` : `${totalSets} séries (${selectedGroup})`;
-    document.getElementById("kpiWeekVolume").textContent = `${curWeekVol.toLocaleString("pt-BR")} kg`;
+    document.getElementById("kpiWeekVolume").textContent = `${curWeekVol.toLocaleString("pt-BR")} kg${weekDeltaSuffix}`;
   }
 
   document.getElementById("kpiTotalDuration").textContent = `${totalDur} min`;
@@ -637,7 +653,7 @@ export function renderPerformanceTab(resetVarSelect = false) {
   let dayChartWeek = appState.currentWeek;
   const hasCurWeekActivity = daysOrder.some(d => calcDayMetrics(appState.currentWeek, d, selectedGroup).setsDone > 0 || (Number(ensureSessionObj(appState.currentWeek, d).durationMin) || 0) > 0);
   if (!hasCurWeekActivity) {
-    const prevWithData = [...knownWeeks].sort((a, b) => b - a).find(w => daysOrder.some(d => calcDayMetrics(w, d, selectedGroup).setsDone > 0 || (Number(ensureSessionObj(w, d).durationMin) || 0) > 0));
+    const prevWithData = [...knownWeeks].reverse().find(w => daysOrder.some(d => calcDayMetrics(w, d, selectedGroup).setsDone > 0 || (Number(ensureSessionObj(w, d).durationMin) || 0) > 0));
     if (prevWithData) dayChartWeek = prevWithData;
   }
 
@@ -804,6 +820,136 @@ export function renderPerformanceTab(resetVarSelect = false) {
     "#ef4444",
     ""
   );
+
+  // 6) Gráfico & Resumo de Cardio Pós-Treino (4 semanas)
+  renderCardioPerformanceSection(windowWeeks, windowLabels, daysOrder);
+
+  // 7) Recordes Pessoais (PRs & 1RM Estimado)
+  renderPersonalRecordsSection(knownWeeks, daysOrder, selectedGroup);
+}
+
+
+function renderCardioPerformanceSection(windowWeeks, windowLabels, daysOrder) {
+  const sumEl = document.getElementById("perfCardioSummary");
+  const windowMin = [];
+  const windowAvgStress = [];
+  let totalMin = 0, totalSessions = 0, stressSum = 0, stressCnt = 0;
+  const machineCounts = {};
+
+  windowWeeks.forEach(w => {
+    let wMin = 0, wStressSum = 0, wStressCnt = 0;
+    daysOrder.forEach(d => {
+      const c = getCardioEntry(w, d);
+      const mins = Number(c.minutes) || 0;
+      const st = Number(c.stress) || 0;
+      if (c.done || mins > 0 || st > 0) {
+        totalSessions++;
+        wMin += mins;
+        totalMin += mins;
+        const mLabel = getCardioMachineLabel(c.machine).split("(")[0].trim();
+        machineCounts[mLabel] = (machineCounts[mLabel] || 0) + 1;
+        if (st > 0) {
+          wStressSum += st;
+          wStressCnt++;
+          stressSum += st;
+          stressCnt++;
+        }
+      }
+    });
+    windowMin.push(wMin);
+    windowAvgStress.push(wStressCnt > 0 ? Math.round((wStressSum / wStressCnt) * 10) / 10 : 0);
+  });
+
+  if (sumEl) {
+    const avgStress = stressCnt > 0 ? (stressSum / stressCnt).toFixed(1) : "--";
+    const favMach = Object.entries(machineCounts).sort((a, b) => b[1] - a[1])[0];
+    sumEl.innerHTML = `
+      <span class="gwp-meta-chip">🏃 ${totalSessions} sessões (${windowLabels[0]}–${windowLabels[windowLabels.length - 1]})</span>
+      <span class="gwp-meta-chip">⏱️ ${totalMin} min totais</span>
+      <span class="gwp-meta-chip">⚡ Estresse méd: ${avgStress}/10</span>
+      ${favMach ? `<span class="gwp-meta-chip">⭐ Top: ${escapeHtml(favMach[0])}</span>` : ""}
+    `;
+  }
+
+  renderSvgVerticalBars(
+    "chartCardioWeekly",
+    windowLabels,
+    windowMin,
+    "Cardio (min)",
+    "#38bdf8",
+    "min",
+    windowAvgStress,
+    "Estresse Méd (1-10)",
+    "#f59e0b",
+    ""
+  );
+}
+
+
+function renderPersonalRecordsSection(knownWeeks, daysOrder, selectedGroup) {
+  const listEl = document.getElementById("perfPrList");
+  if (!listEl) return;
+  const prs = [];
+
+  daysOrder.forEach(dKey => {
+    getDayExercises(dKey).forEach(ex => {
+      if (ex.id.endsWith("_mob")) return;
+      const grp = getCanonicalMuscleGroup(ex);
+      if (selectedGroup !== "all" && grp !== selectedGroup) return;
+
+      getOptionsForEx(ex).forEach(opt => {
+        let bestW = 0, bestReps = 0, bestE1rm = 0, bestWeek = null;
+        knownWeeks.forEach(w => {
+          for (let s = 1; s <= Math.max(ex.sets || 4, 8); s++) {
+            const entry = appState.logs[getLogKey(w, dKey, ex.id, opt.id, s)];
+            if (!entry || entry.done !== true) continue;
+            const wVal = parseNum(entry.weight);
+            const rVal = parseRepsNumber(entry.reps);
+            if (wVal <= 0) continue;
+            const e1rm = rVal > 0 ? Math.round(wVal * (1 + rVal / 30) * 10) / 10 : wVal;
+            if (wVal > bestW || (wVal === bestW && rVal > bestReps)) {
+              bestW = wVal;
+              bestReps = rVal;
+              bestE1rm = Math.max(bestE1rm, e1rm);
+              bestWeek = w;
+            } else if (e1rm > bestE1rm) {
+              bestE1rm = e1rm;
+            }
+          }
+        });
+        if (bestW > 0) {
+          prs.push({
+            label: opt.label,
+            group: grp,
+            bestW,
+            bestReps,
+            bestE1rm,
+            bestWeek
+          });
+        }
+      });
+    });
+  });
+
+  prs.sort((a, b) => b.bestW - a.bestW || b.bestE1rm - a.bestE1rm);
+  if (!prs.length) {
+    listEl.innerHTML = `<div style="font-size:0.76rem; color:var(--muted); padding:6px 0;">Conclua séries com carga registrada para acompanhar seus Recordes Pessoais (PRs) e 1RM estimado aqui.</div>`;
+    return;
+  }
+
+  listEl.innerHTML = prs.slice(0, 12).map((pr, idx) => `
+    <div class="perf-pr-row">
+      <div class="perf-pr-rank">${idx < 3 ? ["🥇", "🥈", "🥉"][idx] : "#" + (idx + 1)}</div>
+      <div class="perf-pr-info">
+        <div class="perf-pr-name">${escapeHtml(pr.label)}</div>
+        <div class="perf-pr-sub">${escapeHtml(pr.group)} • S${pr.bestWeek}</div>
+      </div>
+      <div class="perf-pr-vals">
+        <div class="perf-pr-weight">${pr.bestW} kg${pr.bestReps ? ` × ${pr.bestReps}` : ""}</div>
+        <div class="perf-pr-1rm">1RM est. ~${pr.bestE1rm} kg</div>
+      </div>
+    </div>
+  `).join("");
 }
 
 
@@ -832,7 +978,7 @@ export function getRecordedHistoryItems() {
       }
     });
   });
-  return items.sort((a, b) => (b.date || "").localeCompare(a.date || "") || b.week - a.week);
+  return items.sort((a, b) => (b.date || "").localeCompare(a.date || "") || getWeekSortScore(b.week) - getWeekSortScore(a.week));
 }
 
 
@@ -848,7 +994,7 @@ export function openDeleteHistoryModal() {
       <label class="del-date-item">
         <input type="checkbox" class="del-history-chk" value="${it.key}" onchange="updateDelHistoryCount()" />
         <div style="min-width:0; flex:1;">
-          <div style="font-weight:800; color:#fff;">📅 ${it.date ? formatDateBr(it.date) : 'Sem data'} — S${it.week} ${it.dayLabel} ${it.finished ? '✅' : ''}</div>
+          <div style="font-weight:800; color:#fff;">📅 ${it.date ? formatDateBr(it.date) : "Sem data"} — S${it.week} ${it.dayLabel} ${it.finished ? "✅" : ""}</div>
           <div style="font-size:0.7rem; color:var(--muted);">Duração: ${it.durationMin} min • Volume: ${it.volume.toLocaleString("pt-BR")} kg</div>
         </div>
       </label>
@@ -889,11 +1035,18 @@ export function confirmDeleteSelectedHistoryDates() {
   selected.forEach(val => {
     const [wStr, dayKey] = val.split("__");
     const w = Number(wStr);
-    delete appState.sessions[getSessionKey(w, dayKey)];
+    const sKey = getSessionKey(w, dayKey);
+    delete appState.sessions[sKey];
     const prefix = `w${w}_${dayKey}_`;
-    Object.keys(appState.logs).forEach(k => {
+    Object.keys(appState.logs || {}).forEach(k => {
       if (k.startsWith(prefix)) delete appState.logs[k];
     });
+    Object.keys(appState.exerciseNotes || {}).forEach(k => {
+      if (k.startsWith(prefix)) delete appState.exerciseNotes[k];
+    });
+    if (appState.cardioLogs && appState.cardioLogs[sKey]) {
+      delete appState.cardioLogs[sKey];
+    }
   });
   saveState(true);
   closeDeleteHistoryModal();

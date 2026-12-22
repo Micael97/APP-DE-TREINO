@@ -2936,3 +2936,178 @@ select:focus, input:focus, textarea:focus {
   color: #6ee7b7;
 }
 
+/* === MODAL DE SÉRIE RÁPIDO (STEPPERS + REPETIR + PROGRESSÃO) === */
+.set-modal-overload-hint {
+  margin-top: 4px;
+  color: #6ee7b7;
+  font-weight: 800;
+}
+.set-modal-repeat-btn {
+  width: 100%;
+  margin-bottom: 10px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid rgba(0, 208, 132, 0.45);
+  background: rgba(0, 208, 132, 0.12);
+  color: #6ee7b7;
+  font-size: 0.76rem;
+  font-weight: 800;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+.set-modal-repeat-btn:hover {
+  background: rgba(0, 208, 132, 0.22);
+}
+.set-nudge-row {
+  display: flex;
+  gap: 4px;
+  margin-top: 6px;
+}
+.set-nudge-btn {
+  flex: 1;
+  padding: 6px 2px;
+  border-radius: 8px;
+  border: 1px solid var(--border-strong);
+  background: #121923;
+  color: #cbd5e1;
+  font-size: 0.72rem;
+  font-weight: 800;
+  cursor: pointer;
+  font-variant-numeric: tabular-nums;
+}
+.set-nudge-btn:hover {
+  border-color: var(--primary);
+  color: #6ee7b7;
+}
+
+/* === BARRA FLUTUANTE FIXA DO CRONÔMETRO DE DESCANSO === */
+.floating-rest-bar {
+  position: fixed;
+  left: 50%;
+  bottom: max(12px, env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  width: min(94vw, 460px);
+  z-index: 950;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 13px;
+  border-radius: 16px;
+  background: rgba(15, 23, 36, 0.96);
+  border: 1.5px solid rgba(245, 158, 11, 0.75);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(245, 158, 11, 0.2);
+  backdrop-filter: blur(10px);
+}
+.floating-rest-bar.finished {
+  border-color: var(--primary);
+  background: rgba(6, 36, 26, 0.96);
+  box-shadow: 0 12px 32px rgba(0, 208, 132, 0.35);
+}
+.floating-rest-left {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+.floating-rest-clock {
+  font-size: 1.02rem;
+  font-weight: 900;
+  color: #fde68a;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.15;
+}
+.floating-rest-bar.finished .floating-rest-clock {
+  color: #34f5a8;
+}
+.floating-rest-status {
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: #94a3b8;
+}
+.floating-rest-bar.finished .floating-rest-status {
+  color: #a7f3d0;
+}
+.floating-rest-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.floating-rest-btn {
+  padding: 7px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--border-strong);
+  background: #17202d;
+  color: #e2e8f0;
+  font-size: 0.74rem;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.floating-rest-btn:hover {
+  border-color: #fde68a;
+}
+.floating-rest-stop {
+  background: rgba(239, 68, 68, 0.18);
+  border-color: rgba(239, 68, 68, 0.55);
+  color: #fca5a5;
+}
+
+/* === RECORDES PESSOAIS (PRs & 1RM) NA ABA DESEMPENHO === */
+.perf-pr-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.perf-pr-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 11px;
+  border-radius: 11px;
+  background: #0d131b;
+  border: 1px solid rgba(50, 65, 86, 0.75);
+}
+.perf-pr-rank {
+  width: 28px;
+  text-align: center;
+  font-size: 0.86rem;
+  font-weight: 900;
+  color: #94a3b8;
+  flex-shrink: 0;
+}
+.perf-pr-info {
+  min-width: 0;
+  flex: 1;
+}
+.perf-pr-name {
+  font-size: 0.80rem;
+  font-weight: 800;
+  color: #f8fafc;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.perf-pr-sub {
+  font-size: 0.68rem;
+  color: var(--muted);
+  margin-top: 1px;
+}
+.perf-pr-vals {
+  text-align: right;
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+}
+.perf-pr-weight {
+  font-size: 0.84rem;
+  font-weight: 900;
+  color: #34f5a8;
+}
+.perf-pr-1rm {
+  font-size: 0.66rem;
+  font-weight: 700;
+  color: #93c5fd;
+}
+
+

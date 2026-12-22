@@ -27,11 +27,88 @@ import { closeResetAllModal, renderSheetsManager } from "./gerenciar.js";
 import { renderPerformanceTab } from "./desempenho.js";
 import { renderBodyTab } from "./corpo.js";
 import { renderCalendarModal } from "./calendario.js";
+import { getCardioEntry, getCardioMachineLabel } from "./cardio.js";
 import { switchTab } from "../app.js";
 
+const PENDING_SYNC_KEY = "treino_pending_sync_v1";
 let cloudSyncReady = false;
 let pendingCloudBackup = false;
 let bgBackupTimer = null;
+
+function markOfflineSyncPending(payload = null) {
+  try {
+    const existing = JSON.parse(localStorage.getItem(PENDING_SYNC_KEY) || "null") || { stateDirty: false, finishPayloads: [] };
+    if (payload) {
+      existing.finishPayloads = (existing.finishPayloads || []).filter(p => !(p.week === payload.week && p.day === payload.day));
+      existing.finishPayloads.push(payload);
+    } else {
+      existing.stateDirty = true;
+    }
+    localStorage.setItem(PENDING_SYNC_KEY, JSON.stringify(existing));
+  } catch (_) {}
+}
+
+function clearOfflineSyncPending() {
+  try { localStorage.removeItem(PENDING_SYNC_KEY); } catch (_) {}
+}
+
+function readOfflineSyncPending() {
+  try { return JSON.parse(localStorage.getItem(PENDING_SYNC_KEY) || "null"); } catch (_) { return null; }
+}
+
+export async function flushPendingOfflineSync() {
+  if (typeof navigator !== "undefined" && navigator.onLine === false) return;
+  const pending = readOfflineSyncPending();
+  if (!pending) return;
+  const url = appState.scriptUrl || DEFAULT_SCRIPT_URL;
+  const badge = document.getElementById("syncBadge");
+  if (badge) badge.textContent = "⏳ Reenviando pendentes...";
+
+  const remainingFinishes = [];
+  for (const p of (pending.finishPayloads || [])) {
+    try {
+      const res = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify(Object.assign({}, p, { state: appState }))
+      });
+      const data = await res.json();
+      if (data.status !== "ok") remainingFinishes.push(p);
+    } catch (_) {
+      remainingFinishes.push(p);
+    }
+  }
+
+  let stateOk = true;
+  if (pending.stateDirty || remainingFinishes.length === 0) {
+    try {
+      const res = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify({ week: appState.currentWeek, rows: [], state: appState })
+      });
+      const data = await res.json();
+      if (data.status !== "ok") stateOk = false;
+    } catch (_) {
+      stateOk = false;
+    }
+  }
+
+  if (remainingFinishes.length === 0 && stateOk) {
+    clearOfflineSyncPending();
+    pendingCloudBackup = false;
+    if (badge) {
+      badge.textContent = "✅ Planilha Sincronizada";
+      badge.style.borderColor = "#10b981";
+      badge.style.color = "#34d399";
+    }
+    showToast("🌐 Conexão restaurada! Treinos pendentes sincronizados.");
+  } else {
+    try {
+      localStorage.setItem(PENDING_SYNC_KEY, JSON.stringify({ stateDirty: !stateOk, finishPayloads: remainingFinishes }));
+    } catch (_) {}
+  }
+}
 
 function buildNoCacheUrl(url) {
   const sep = url.includes("?") ? "&" : "?";
@@ -521,8 +598,10 @@ export async function syncStateBackupInBackground(showFeedback = false) {
       body: JSON.stringify({ week: appState.currentWeek, rows: [], state: appState })
     });
     const data = await res.json();
-    if (data.status === "ok") {
+      if (data.status === "ok") {
       pendingCloudBackup = false;
+      const pend = readOfflineSyncPending();
+      if (pend && (!pend.finishPayloads || pend.finishPayloads.length === 0)) clearOfflineSyncPending();
       if (badge) {
         badge.textContent = "✅ Sincronizado";
         badge.style.borderColor = "#10b981";
@@ -533,6 +612,7 @@ export async function syncStateBackupInBackground(showFeedback = false) {
       throw new Error(data.message || "Erro na resposta");
     }
   } catch (e) {
+    markOfflineSyncPending();
     if (badge) {
       badge.textContent = "⚠️ Sync Offline (Toque)";
       badge.style.borderColor = "#f59e0b";
@@ -588,10 +668,16 @@ export async function syncToSheets() {
 
   const dayObj = WORKOUT_DB[appState.currentDay];
   const f = ensureFatigueObj(appState.currentWeek, appState.currentDay);
-  const metaNote = `Data: ${formatDateBr(sess.date)} | Hora: ${sess.startTime}-${sess.endTime} | Duração: ${sess.durationMin}min | Jogo: ${f.gameStatus || 'N/A'} | DIA FINALIZADO`;
+  const metaNote = `Data: ${formatDateBr(sess.date)} | Hora: ${sess.startTime}-${sess.endTime} | Duração: ${sess.durationMin}min | Jogo: ${f.gameStatus || "N/A"} | DIA FINALIZADO`;
   const rows = [];
 
   getDayExercises(appState.currentDay).forEach(ex => {
+    const noteObj = (appState.exerciseNotes && appState.exerciseNotes[`w${appState.currentWeek}_${appState.currentDay}_${ex.id}`]) || null;
+    const userNoteParts = [];
+    if (noteObj && noteObj.altVar && noteObj.altVar.trim()) userNoteParts.push(`Var. alt: ${noteObj.altVar.trim()}`);
+    if (noteObj && noteObj.desc && noteObj.desc.trim()) userNoteParts.push(`Obs: ${noteObj.desc.trim()}`);
+    const userNoteSuffix = userNoteParts.length ? ` | ${userNoteParts.join(" | ")}` : "";
+
     if (ex.id.endsWith("_mob")) {
       getOptionsForEx(ex).forEach(opt => {
         for (let s = 1; s <= 3; s++) {
@@ -610,7 +696,7 @@ export async function syncToSheets() {
               weight: "Mobilidade",
               reps: ex.reps,
               rir: "-",
-              notes: `Mobilidade Concluída | ${metaNote}`
+              notes: `Mobilidade Concluída | ${metaNote}${userNoteSuffix}`
             });
           }
         }
@@ -635,11 +721,36 @@ export async function syncToSheets() {
           weight: (entry.weight || "0") + " [" + activeOpt.label + "]",
           reps: entry.reps || "-",
           rir: effCfg.effectiveRir,
-          notes: `Aparelho: ${activeOpt.label} | ${metaNote} | Lombar: ${appState.lombarPattern}`
+          notes: `Aparelho: ${activeOpt.label} | ${metaNote} | Lombar: ${appState.lombarPattern}${userNoteSuffix}`
         });
       }
     }
   });
+
+  // Inclui registro de Cardio Pós-Treino nas linhas da planilha quando preenchido
+  const cardio = getCardioEntry(appState.currentWeek, appState.currentDay);
+  if (cardio && (cardio.done || cardio.minutes || cardio.stress || (cardio.notes && cardio.notes.trim()))) {
+    const machLabel = getCardioMachineLabel(cardio.machine);
+    const zoneLabel = cardio.zone === "z3" ? "Z3/Z4 Forte" : (cardio.zone === "z2" ? "Z2 Moderado" : "Z1 Leve");
+    const cNoteParts = [`Intensidade: ${zoneLabel}`];
+    if (cardio.stress) cNoteParts.push(`Estresse pernas: ${cardio.stress}/10`);
+    if (cardio.notes && cardio.notes.trim()) cNoteParts.push(`Obs: ${cardio.notes.trim()}`);
+    rows.push({
+      week: appState.currentWeek,
+      day: dayObj.name + " [DIA FINALIZADO]",
+      date: sess.date,
+      startTime: sess.startTime,
+      endTime: sess.endTime,
+      durationMin: sess.durationMin,
+      lombarMode: appState.lombarSafe,
+      exercise: `Cardio — ${machLabel}`,
+      set: 1,
+      weight: cardio.minutes ? `${cardio.minutes} min` : "Cardio",
+      reps: zoneLabel,
+      rir: cardio.stress ? `Estresse ${cardio.stress}/10` : "-",
+      notes: `${cNoteParts.join(" | ")} | ${metaNote}`
+    });
+  }
 
   if (rows.length === 0) {
     rows.push({
@@ -649,31 +760,38 @@ export async function syncToSheets() {
     });
   }
 
+  const finishPayload = {
+    week: appState.currentWeek, day: dayObj.name, dayStatus: "DIA FINALIZADO",
+    sessionDate: sess.date, sessionStartTime: sess.startTime, sessionEndTime: sess.endTime, sessionDurationMin: sess.durationMin,
+    lombarMode: appState.lombarSafe, rows, fatigue: f
+  };
+
   try {
     const res = await fetch(url, {
       method: "POST",
       headers: { "Content-Type": "text/plain;charset=utf-8" },
-      body: JSON.stringify({
-        week: appState.currentWeek, day: dayObj.name, dayStatus: "DIA FINALIZADO",
-        sessionDate: sess.date, sessionStartTime: sess.startTime, sessionEndTime: sess.endTime, sessionDurationMin: sess.durationMin,
-        lombarMode: appState.lombarSafe, rows, fatigue: f, state: appState
-      })
+      body: JSON.stringify(Object.assign({}, finishPayload, { state: appState }))
     });
     const data = await res.json();
     if (data.status === "ok" && badge) {
+      clearOfflineSyncPending();
       badge.textContent = "✅ Dia Finalizado & Sync";
       badge.style.borderColor = "#10b981";
       badge.style.color = "#34d399";
-    } else if (badge) {
-      badge.textContent = "⚠️ Erro no Sync (Toque)";
-      badge.style.borderColor = "#f59e0b";
-      badge.style.color = "#fde68a";
+    } else {
+      markOfflineSyncPending(finishPayload);
+      if (badge) {
+        badge.textContent = "⚠️ Erro no Sync (Toque)";
+        badge.style.borderColor = "#f59e0b";
+        badge.style.color = "#fde68a";
+      }
     }
   } catch (err) {
+    markOfflineSyncPending(finishPayload);
     if (badge) {
-      badge.textContent = "✅ Dia Finalizado (Local)";
-      badge.style.borderColor = "#10b981";
-      badge.style.color = "#34d399";
+      badge.textContent = "⏳ Pendente Offline (Salvo)";
+      badge.style.borderColor = "#f59e0b";
+      badge.style.color = "#fde68a";
     }
   }
 }
@@ -719,21 +837,111 @@ export async function restoreFromSheets() {
 }
 
 
+export function exportLocalBackupJson() {
+  try {
+    const payload = {
+      exportedAt: new Date().toISOString(),
+      appVersion: "2.0",
+      state: appState
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `backup-app-treino-${getTodayIso()}.json`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    showToast("💾 Backup JSON baixado no aparelho!");
+  } catch (e) {
+    showToast("❌ Não foi possível exportar o backup JSON.");
+  }
+}
+
+
+export function importLocalBackupJson(inputEl) {
+  const file = inputEl && inputEl.files && inputEl.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    try {
+      const parsed = JSON.parse(String(reader.result || ""));
+      const importedState = (parsed && parsed.state && typeof parsed.state === "object") ? parsed.state : parsed;
+      if (!importedState || typeof importedState !== "object" || (!importedState.logs && !importedState.sessions && !importedState.bodyMetrics)) {
+        showToast("⚠️ Arquivo JSON inválido para o App de Treino.");
+        return;
+      }
+      if (!window.confirm("Restaurar este backup JSON? Ele vai mesclar/substituir os dados atuais no aparelho.")) return;
+      Object.assign(appState, importedState);
+      if (!appState.exerciseNotes) appState.exerciseNotes = {};
+      if (!appState.cardioLogs) appState.cardioLogs = {};
+      if (!appState.customExercises) appState.customExercises = { seg: [], ter: [], qui: [], sex: [] };
+      migrateLegacyWeeksByDate();
+      saveState(true);
+      renderAll();
+      renderGameWarmup();
+      renderSheetsManager();
+      renderPerformanceTab();
+      renderBodyTab();
+      showToast("✅ Backup JSON restaurado com sucesso!");
+    } catch (_) {
+      showToast("❌ Erro ao ler arquivo JSON. Verifique o arquivo.");
+    } finally {
+      inputEl.value = "";
+    }
+  };
+  reader.readAsText(file);
+}
+
+
 export function copyWhatsappSummary() {
   const dayObj = WORKOUT_DB[appState.currentDay];
   const sess = ensureSessionObj(appState.currentWeek, appState.currentDay);
   let txt = `*${dayObj.name} - S${appState.currentWeek}*\n`;
   txt += `Status: ${sess.finished ? "✅ DIA FINALIZADO" : "Em andamento"}\n`;
   txt += `Data: ${formatDateBr(sess.date || getTodayIso())} | Hora: ${sess.startTime || "--:--"} | Duração: ${sess.durationMin || 0} min\n\n`;
+
   getDayExercises(appState.currentDay).forEach(ex => {
-    const activeOpt = getActiveOption(ex);
-    const setsArr = [];
-    for (let s = 1; s <= ex.sets; s++) {
-      const entry = appState.logs[getLogKey(appState.currentWeek, appState.currentDay, ex.id, activeOpt.id, s)];
-      if (entry && (entry.weight || entry.reps)) setsArr.push(`${entry.weight || 0}kg x ${entry.reps || ex.reps}`);
+    const noteObj = (appState.exerciseNotes && appState.exerciseNotes[`w${appState.currentWeek}_${appState.currentDay}_${ex.id}`]) || null;
+    if (ex.id.endsWith("_mob")) {
+      const doneMobs = [];
+      getOptionsForEx(ex).forEach(o => {
+        let c = 0;
+        for (let s = 1; s <= 3; s++) {
+          if (appState.logs[getLogKey(appState.currentWeek, appState.currentDay, ex.id, o.id, s)]?.done) c++;
+        }
+        if (c > 0) doneMobs.push(`${o.label} (${c}/3)`);
+      });
+      if (doneMobs.length) txt += `🧘 *Mobilidade:* ${doneMobs.join(" • ")}\n`;
+      return;
     }
-    if (setsArr.length) txt += `• *${activeOpt.label}:* ${setsArr.join(" | ")}\n`;
+    const effCfg = getEffectiveExerciseConfig(ex, appState.currentWeek, appState.currentDay);
+    const activeOpt = effCfg.activeOpt;
+    const setsArr = [];
+    for (let s = 1; s <= effCfg.effectiveSets; s++) {
+      const entry = appState.logs[getLogKey(appState.currentWeek, appState.currentDay, ex.id, activeOpt.id, s)];
+      if (entry && (entry.weight || entry.reps || entry.done)) setsArr.push(`${entry.weight || 0}kg × ${entry.reps || ex.reps}`);
+    }
+    if (setsArr.length) {
+      txt += `• *${activeOpt.label}:* ${setsArr.join(" | ")}\n`;
+      if (noteObj && (noteObj.altVar?.trim() || noteObj.desc?.trim())) {
+        const extra = [noteObj.altVar?.trim(), noteObj.desc?.trim()].filter(Boolean).join(" — ");
+        txt += `  _Obs: ${extra}_\n`;
+      }
+    }
   });
+
+  const cardio = getCardioEntry(appState.currentWeek, appState.currentDay);
+  if (cardio && (cardio.done || cardio.minutes || cardio.stress)) {
+    const machLabel = getCardioMachineLabel(cardio.machine).split("(")[0].trim();
+    const parts = [machLabel];
+    if (cardio.minutes) parts.push(`${cardio.minutes} min`);
+    if (cardio.stress) parts.push(`Estresse ${cardio.stress}/10`);
+    txt += `\n🏃 *Cardio:* ${parts.join(" • ")}\n`;
+    if (cardio.notes && cardio.notes.trim()) txt += `  _Obs: ${cardio.notes.trim()}_\n`;
+  }
+
   try {
     navigator.clipboard.writeText(txt);
   } catch (e) {
@@ -744,5 +952,5 @@ export function copyWhatsappSummary() {
     document.execCommand("copy");
     document.body.removeChild(ta);
   }
-  showToast("📋 Resumo copiado para a área de transferência!");
+  showToast("📋 Resumo completo copiado para o WhatsApp!");
 }

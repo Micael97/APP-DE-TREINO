@@ -276,6 +276,54 @@ export function resetActiveTimerBtnUI() {
 }
 
 
+let floatingFinishHideTimer = null;
+
+function updateFloatingRestBar(state) {
+  const bar = document.getElementById("floatingRestBar");
+  if (!bar) return;
+  const clockEl = document.getElementById("floatingRestClock");
+  const statusEl = document.getElementById("floatingRestStatus");
+  const adjBtns = bar.querySelectorAll(".floating-rest-adj");
+
+  if (floatingFinishHideTimer) {
+    clearTimeout(floatingFinishHideTimer);
+    floatingFinishHideTimer = null;
+  }
+
+  if (state === "hidden") {
+    bar.classList.add("hidden");
+    bar.classList.remove("finished");
+    return;
+  }
+
+  bar.classList.remove("hidden");
+  if (state === "finished") {
+    bar.classList.add("finished");
+    if (clockEl) clockEl.textContent = "🔔 00:00";
+    if (statusEl) statusEl.textContent = "Descanso pronto!";
+    adjBtns.forEach(b => b.classList.add("hidden"));
+    floatingFinishHideTimer = setTimeout(() => {
+      if (!timerInterval) bar.classList.add("hidden");
+    }, 8000);
+  } else {
+    bar.classList.remove("finished");
+    if (clockEl) clockEl.textContent = `⏳ ${formatMmSs(timerSeconds)}`;
+    if (statusEl) statusEl.textContent = "Descanso ativo";
+    adjBtns.forEach(b => b.classList.remove("hidden"));
+  }
+}
+
+export function adjustInlineTimer(deltaSec) {
+  if (!timerEndTime || !timerInterval) return;
+  const nextEnd = timerEndTime + Number(deltaSec) * 1000;
+  const minEnd = Date.now() + 3000;
+  timerEndTime = Math.max(minEnd, nextEnd);
+  if (timerTimeout) clearTimeout(timerTimeout);
+  timerTimeout = setTimeout(tickInlineTimer, Math.max(100, timerEndTime - Date.now() + 80));
+  timerSeconds = Math.ceil((timerEndTime - Date.now()) / 1000);
+  updateInlineTimerBtn();
+}
+
 export function toggleInlineTimer(btnId, sec) {
   if (activeTimerBtnId === btnId && timerInterval) {
     stopInlineTimer();
@@ -321,6 +369,7 @@ export function tickInlineTimer() {
       btn.classList.add("finished");
       btn.textContent = "🔔 Pronto!";
     });
+    updateFloatingRestBar("finished");
     playBeep();
     sendAlarmNotification();
     showToast("🔔 Descanso finalizado! Próxima série!");
@@ -341,6 +390,7 @@ export function stopInlineTimer() {
   stopBackgroundAudioKeepAlive();
   releaseWakeLock();
   resetActiveTimerBtnUI();
+  updateFloatingRestBar("hidden");
   activeTimerBtnId = null;
 }
 
@@ -354,6 +404,7 @@ export function updateInlineTimerBtn() {
       ? `⏳ ${formatMmSs(timerSeconds)}`
       : `⏳ ${formatMmSs(timerSeconds)} (Parar)`;
   });
+  updateFloatingRestBar("running");
 }
 
 

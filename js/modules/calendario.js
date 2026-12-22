@@ -4,6 +4,8 @@ import {
   CURRENT_CAL_WEEK,
   getIsoWeekNumber,
   getIsoWeekFromIsoStr,
+  getWeekSortScore,
+  stepIsoWeek,
   getTodayIso,
   formatDateBr,
   ensureSessionObj,
@@ -74,11 +76,11 @@ export function renderCalendarModal() {
   if (todayBtn) todayBtn.textContent = `📍 Hoje (S${getIsoWeekNumber(new Date())})`;
   const swEl = document.getElementById("calWeekSwitcher");
   if (swEl) {
-    const startW = Math.max(1, Math.min(50, appState.currentWeek - 1));
-    const weeks = [startW, startW + 1, startW + 2, startW + 3].filter(w => w <= 53);
+    const refYear = Math.floor(getWeekSortScore(appState.currentWeek) / 100);
+    const weeks = [-1, 0, 1, 2].map(delta => stepIsoWeek(appState.currentWeek, delta, refYear));
     swEl.innerHTML = weeks.map(w => `
-      <button type="button" class="week-btn ${w === appState.currentWeek ? 'active' : ''}" onclick="setWeek(${w})">
-        S${w}${w === CURRENT_CAL_WEEK ? ' •' : ''}
+      <button type="button" class="week-btn ${w === appState.currentWeek ? "active" : ""}" onclick="setWeek(${w})">
+        S${w}${w === CURRENT_CAL_WEEK ? " •" : ""}
       </button>
     `).join("");
   }

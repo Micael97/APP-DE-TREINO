@@ -7,7 +7,7 @@ import {
   formatDateBr,
   getSessionKey,
   getDayExercises,
-  getAllKnownWeeks
+  escapeHtml
 } from "../state.js";
 import { renderAll } from "./treino.js";
 import { getRecordedHistoryItems } from "./desempenho.js";
@@ -84,12 +84,21 @@ export function restoreDefaultExercises() {
 
 
 export function deleteSavedSession(week, dayKey) {
+  if (!window.confirm(`Deseja realmente excluir o treino S${week} (${String(dayKey).toUpperCase()}) incluindo séries, cardio e observações?`)) {
+    return;
+  }
   const sKey = getSessionKey(week, dayKey);
   delete appState.sessions[sKey];
   const prefix = `w${week}_${dayKey}_`;
-  Object.keys(appState.logs).forEach(k => {
+  Object.keys(appState.logs || {}).forEach(k => {
     if (k.startsWith(prefix)) delete appState.logs[k];
   });
+  Object.keys(appState.exerciseNotes || {}).forEach(k => {
+    if (k.startsWith(prefix)) delete appState.exerciseNotes[k];
+  });
+  if (appState.cardioLogs && appState.cardioLogs[sKey]) {
+    delete appState.cardioLogs[sKey];
+  }
   saveState(true);
   renderAll();
   renderSheetsManager();
@@ -105,27 +114,25 @@ export function renderSheetsManager() {
     exListEl.innerHTML = exs.length ? exs.map(ex => `
       <div class="mgr-row">
         <div style="min-width:0;">
-          <div style="font-weight:800;color:#fff;">${ex.sheetName}</div>
-          <div style="font-size:0.69rem;color:var(--muted);">${ex.muscleGroup} • ${ex.sets}x ${ex.reps}</div>
+          <div style="font-weight:800;color:#fff;">${escapeHtml(ex.sheetName)}</div>
+          <div style="font-size:0.69rem;color:var(--muted);">${escapeHtml(ex.muscleGroup)} • ${ex.sets}x ${escapeHtml(ex.reps)}</div>
         </div>
-        <button type="button" class="mgr-del-btn" onclick="deleteExerciseById('${dayKey}', '${ex.id}')">🗑️ Excluir</button>
+        <button type="button" class="mgr-del-btn" onclick="deleteExerciseById('${escapeHtml(dayKey)}', '${escapeHtml(ex.id)}')">🗑️ Excluir</button>
       </div>
     `).join("") : `<div style="font-size:0.75rem;color:var(--muted);padding:6px 0;">Nenhum exercício neste dia.</div>`;
   }
 
   const sessListEl = document.getElementById("mgrSessionList");
   if (sessListEl) {
-    const daysOrder = ["seg", "ter", "qui", "sex"];
-    const dayNames = { seg: "SEG (Sup A)", ter: "TER (Inf A)", qui: "QUI (Sup B)", sex: "SEX (Inf B)" };
     const rows = [];
     getRecordedHistoryItems().forEach(it => {
       rows.push(`
         <div class="mgr-row">
           <div style="min-width:0;">
-            <div style="font-weight:800;color:#fff;">S${it.week} • ${it.dayLabel} ${it.finished ? '✅' : ''}</div>
+            <div style="font-weight:800;color:#fff;">S${it.week} • ${escapeHtml(it.dayLabel)} ${it.finished ? "✅" : ""}</div>
             <div style="font-size:0.69rem;color:var(--muted);">${formatDateBr(it.date)} • ${it.durationMin || 0} min • ${it.volume.toLocaleString("pt-BR")} kg</div>
           </div>
-          <button type="button" class="mgr-del-btn" onclick="deleteSavedSession(${it.week}, '${it.day}')">🗑️ Excluir</button>
+          <button type="button" class="mgr-del-btn" onclick="deleteSavedSession(${it.week}, '${escapeHtml(it.day)}')">🗑️ Excluir</button>
         </div>
       `);
     });

@@ -24,7 +24,28 @@ export function getIsoWeekFromIsoStr(isoStr) {
 }
 
 
+export function getIsoWeekYear(d) {
+  const date = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
+  const dayNum = date.getUTCDay() || 7;
+  date.setUTCDate(date.getUTCDate() + 4 - dayNum);
+  return date.getUTCFullYear();
+}
+
+export function getIsoWeeksInYear(year) {
+  return getIsoWeekNumber(new Date(Date.UTC(year, 11, 28)));
+}
+
+export function escapeHtml(str) {
+  return String(str ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+}
+
 export const CURRENT_CAL_WEEK = getIsoWeekNumber(new Date());
+export const CURRENT_CAL_YEAR = getIsoWeekYear(new Date());
 
 
 export const appState = {
@@ -39,6 +60,8 @@ export const appState = {
   logs: {},
   sessions: {},
   gameWarmupDone: {},
+  exerciseNotes: {},
+  cardioLogs: {},
   customExercises: { seg: [], ter: [], qui: [], sex: [] },
   deletedExerciseIds: [],
   fatigueContextDay: "seg",
@@ -364,6 +387,32 @@ export function getCanonicalMuscleGroup(ex) {
 }
 
 
+export function getWeekSortScore(week) {
+  const w = Number(week) || 1;
+  // Se houver sessão com data real nesta semana, usa o ano ISO da data mais recente
+  let bestDateScore = 0;
+  ["seg", "ter", "qui", "sex"].forEach(d => {
+    const sess = appState.sessions && appState.sessions[`w${w}_${d}`];
+    if (sess && sess.date && sess.date.length >= 10) {
+      const p = sess.date.slice(0, 10).split("-").map(Number);
+      if (p.length === 3 && !p.some(isNaN)) {
+        const dt = new Date(p[0], p[1] - 1, p[2]);
+        const isoY = getIsoWeekYear(dt);
+        const sc = isoY * 100 + w;
+        if (sc > bestDateScore) bestDateScore = sc;
+      }
+    }
+  });
+  if (bestDateScore > 0) return bestDateScore;
+
+  // Inferência segura na virada de ano (ex: em jan/S1-S12, semanas S40-S53 são do ano anterior)
+  let inferredYear = CURRENT_CAL_YEAR;
+  if (CURRENT_CAL_WEEK <= 12 && w >= 40) inferredYear = CURRENT_CAL_YEAR - 1;
+  else if (CURRENT_CAL_WEEK >= 40 && w <= 12) inferredYear = CURRENT_CAL_YEAR + 1;
+  return inferredYear * 100 + w;
+}
+
+
 export function getAllKnownWeeks() {
   const wSet = new Set([appState.currentWeek, CURRENT_CAL_WEEK]);
   Object.keys(appState.sessions || {}).forEach(k => {
@@ -374,6 +423,56 @@ export function getAllKnownWeeks() {
     const m = k.match(/^w(\d+)_/);
     if (m) wSet.add(Number(m[1]));
   });
-  return [...wSet].sort((a, b) => a - b);
+  Object.keys(appState.cardioLogs || {}).forEach(k => {
+    const m = k.match(/^w(\d+)_/);
+    if (m) wSet.add(Number(m[1]));
+  });
+  return [...wSet].sort((a, b) => getWeekSortScore(a) - getWeekSortScore(b));
 }
+
+
+export function getPriorWeeksChronological(refWeek = appState.currentWeek) {
+  const refScore = getWeekSortScore(refWeek);
+  return getAllKnownWeeks()
+    .filter(w => getWeekSortScore(w) < refScore)
+    .sort((a, b) => getWeekSortScore(b) - getWeekSortScore(a));
+}
+
+
+export function stepIsoWeek(week, delta, refYear = CURRENT_CAL_YEAR) {
+  let w = Number(week) || 1;
+  let y = refYear;
+  let remaining = delta;
+  while (remaining > 0) {
+    const maxW = getIsoWeeksInYear(y);
+    if (w < maxW) {
+      w++;
+    } else {
+      y++;
+      w = 1;
+    }
+    remaining--;
+  }
+  while (remaining < 0) {
+    if (w > 1) {
+      w--;
+    } else {
+      y--;
+      w = getIsoWeeksInYear(y);
+    }
+    remaining++;
+  }
+  return w;
+}
+
+
+export function getRecentWeekWindow(endWeek = appState.currentWeek, count = 4) {
+  const refYear = Math.floor(getWeekSortScore(endWeek) / 100);
+  const res = [];
+  for (let i = count - 1; i >= 0; i--) {
+    res.push(stepIsoWeek(endWeek, -i, refYear));
+  }
+  return res;
+}
+
 
