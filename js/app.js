@@ -7,7 +7,8 @@ import {
   ensureFatigueObj,
   migrateLegacyWeeksByDate,
   normalizeAppState,
-  registerBackgroundBackupScheduler
+  registerBackgroundBackupScheduler,
+  showToast
 } from "./state.js";
 import {
   scheduleBackgroundBackup,
@@ -137,6 +138,63 @@ import {
 // Conecta o agendador de backup em nuvem ao módulo de estado sem dependência circular
 registerBackgroundBackupScheduler(scheduleBackgroundBackup);
 
+const VIEW_MODE_KEY = "treino_view_mode_v1";
+const VIEWPORT_MOBILE_CONTENT = "width=device-width, initial-scale=1.0, viewport-fit=cover";
+const VIEWPORT_PC_CONTENT = "width=1024, viewport-fit=cover";
+
+export function applyViewMode(mode, { persist = true, notify = false } = {}) {
+  const normalized = mode === "pc" ? "pc" : "mobile";
+  const isPc = normalized === "pc";
+
+  if (document.body) {
+    document.body.classList.toggle("view-mode-pc", isPc);
+    document.body.classList.toggle("view-mode-mobile", !isPc);
+  }
+  if (document.documentElement) {
+    document.documentElement.dataset.viewMode = normalized;
+  }
+
+  const vpMeta = document.querySelector('meta[name="viewport"]');
+  if (vpMeta) {
+    const isNarrowScreen = Math.min(window.screen?.width || 9999, window.innerWidth || 9999) < 768;
+    vpMeta.setAttribute("content", isPc && isNarrowScreen ? VIEWPORT_PC_CONTENT : VIEWPORT_MOBILE_CONTENT);
+  }
+
+  const btn = document.getElementById("viewModeBtn");
+  if (btn) {
+    btn.textContent = isPc ? "💻 PC" : "📱 Mobile";
+    btn.classList.toggle("is-pc", isPc);
+    btn.classList.toggle("is-mobile", !isPc);
+    btn.setAttribute("aria-pressed", isPc ? "true" : "false");
+    btn.title = isPc
+      ? "Modo PC ativo — toque para alternar para Modo Mobile"
+      : "Modo Mobile ativo — toque para alternar para Modo PC";
+  }
+
+  if (persist) {
+    try { localStorage.setItem(VIEW_MODE_KEY, normalized); } catch (_) {}
+  }
+  if (notify) {
+    showToast(isPc ? "💻 Modo PC ativado (layout amplo em 2 colunas)" : "📱 Modo Mobile ativado (layout compacto)");
+  }
+}
+
+export function initViewMode() {
+  let saved = "";
+  try { saved = localStorage.getItem(VIEW_MODE_KEY) || ""; } catch (_) {}
+  if (saved === "pc" || saved === "mobile") {
+    applyViewMode(saved, { persist: false, notify: false });
+    return;
+  }
+  const defaultMode = (window.innerWidth || 0) >= 768 ? "pc" : "mobile";
+  applyViewMode(defaultMode, { persist: false, notify: false });
+}
+
+export function toggleViewMode() {
+  const currentlyPc = Boolean(document.body && document.body.classList.contains("view-mode-pc"));
+  applyViewMode(currentlyPc ? "mobile" : "pc", { persist: true, notify: true });
+}
+
 export function switchTab(tab) {
   ["treinos", "corpo", "fadiga", "sheets", "desempenho", "alongamento"].forEach(t => {
     const sec = document.getElementById("tab-" + t);
@@ -152,6 +210,7 @@ export function switchTab(tab) {
 
 
 export function loadState() {
+  initViewMode();
   try {
     const saved = localStorage.getItem(STORAGE_KEY);
     if (saved) Object.assign(appState, JSON.parse(saved));
@@ -313,6 +372,7 @@ Object.assign(window, {
   toggleMuscleAnim,
   togglePosterCarouselMotion: toggleCardMotion,
   toggleSelectAllHistoryDates,
+  toggleViewMode,
   toggleWarmupMotion: toggleCardMotion,
   toggleWorkoutTimer,
   unmarkSetFromModal,

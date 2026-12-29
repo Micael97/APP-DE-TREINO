@@ -23,7 +23,10 @@
       <img src="assets/logo.jpg" alt="Logo" class="app-logo-icon" />
       <div class="app-title">Hipertrofia & Society</div>
     </div>
-    <button type="button" id="syncBadge" class="sync-badge" style="cursor:pointer; color:var(--text);" onclick="forceCloudSyncNow()" title="Toque para sincronizar agora">💾 Local Salvo</button>
+    <div class="header-top-actions">
+      <button type="button" id="viewModeBtn" class="view-mode-btn" onclick="toggleViewMode()" title="Alternar entre Modo PC e Modo Mobile" aria-label="Alternar entre Modo PC e Modo Mobile">📱 Mobile</button>
+      <button type="button" id="syncBadge" class="sync-badge" style="cursor:pointer; color:var(--text);" onclick="forceCloudSyncNow()" title="Toque para sincronizar agora">💾 Local Salvo</button>
+    </div>
   </div>
   <div class="controls-bar">
     <button type="button" class="calendar-trigger-btn" id="openCalendarBtn" onclick="openCalendarModal()">
