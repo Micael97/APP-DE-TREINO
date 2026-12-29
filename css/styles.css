@@ -2482,32 +2482,33 @@ select:focus, input:focus, textarea:focus {
 .gwp-hero-box {
   position: relative;
   width: 100%;
-  height: 205px;
+  height: 225px;
   overflow: hidden;
-  background: linear-gradient(160deg, #1b222c 0%, #0d1117 100%);
+  background: radial-gradient(circle at center, #182230 0%, #0b1018 100%);
   cursor: pointer;
   border-bottom: 1px solid rgba(36, 47, 63, 0.85);
   user-select: none;
 }
 @media (min-width: 768px) {
   .gwp-hero-box {
-    height: 235px;
+    height: 270px;
   }
 }
 .gwp-hero-img {
-  object-fit: cover;
-  object-position: center 22%;
-  filter: brightness(0.86) contrast(1.06);
+  object-fit: contain;
+  object-position: center center;
+  background: #0c121b;
+  filter: brightness(0.92) contrast(1.04);
 }
 .gwp-hero-grad {
   position: absolute;
   inset: 0;
   background: linear-gradient(
     to bottom,
-    rgba(6, 10, 15, 0.72) 0%,
-    rgba(6, 10, 15, 0.14) 38%,
-    rgba(6, 10, 15, 0.18) 58%,
-    rgba(6, 10, 15, 0.94) 100%
+    rgba(6, 10, 15, 0.68) 0%,
+    rgba(6, 10, 15, 0.06) 24%,
+    rgba(6, 10, 15, 0.06) 72%,
+    rgba(6, 10, 15, 0.92) 100%
   );
   pointer-events: none;
 }
@@ -3507,26 +3508,26 @@ body.view-mode-mobile .equip-guide-grid {
   grid-template-columns: 1fr !important;
 }
 body.view-mode-mobile .gwp-hero-box {
-  height: 205px !important;
+  height: 220px !important;
 }
 body.view-mode-mobile .gwp-mob-hero {
-  height: 155px !important;
+  height: 185px !important;
 }
 body.view-mode-mobile .modal-sheet {
   max-width: 430px !important;
   padding: 14px !important;
 }
 
-/* --- MODO PC FORÇADO (LAYOUT AMPLO EM 2 COLUNAS + ABAS NO TOPO) --- */
+/* --- MODO PC (MESMO FLUXO 1 COLUNA DO MOBILE, EM LAYOUT AMPLO DE PC + ABAS NO TOPO) --- */
 body.view-mode-pc {
   padding-bottom: calc(28px + env(safe-area-inset-bottom, 0px)) !important;
 }
 body.view-mode-pc header {
-  padding: 12px max(20px, calc((100vw - 1120px) / 2)) !important;
+  padding: 12px max(20px, calc((100vw - 820px) / 2)) !important;
 }
 body.view-mode-pc .container {
-  max-width: 1160px !important;
-  padding: 16px 20px !important;
+  max-width: 820px !important;
+  padding: 16px 18px !important;
   margin: 0 auto !important;
 }
 body.view-mode-pc .main-tabs {
@@ -3535,8 +3536,8 @@ body.view-mode-pc .main-tabs {
   right: auto !important;
   bottom: auto !important;
   transform: none !important;
-  width: calc(100% - 40px) !important;
-  max-width: 1120px !important;
+  width: calc(100% - 36px) !important;
+  max-width: 784px !important;
   margin: 12px auto 0 !important;
   display: grid !important;
   grid-template-columns: repeat(6, 1fr) !important;
@@ -3552,11 +3553,11 @@ body.view-mode-pc .tab-btn {
   align-items: center !important;
   justify-content: center !important;
   gap: 5px !important;
-  padding: 12px 8px !important;
+  padding: 12px 6px !important;
   min-height: 44px !important;
   border-radius: 0 !important;
   border-bottom: 2px solid transparent !important;
-  font-size: 0.80rem !important;
+  font-size: 0.78rem !important;
   letter-spacing: 0 !important;
   box-shadow: none !important;
 }
@@ -3586,17 +3587,9 @@ body.view-mode-pc .session-field-date {
 }
 body.view-mode-pc #workoutList,
 body.view-mode-pc #gameWarmupList {
-  display: grid !important;
-  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  display: flex !important;
+  flex-direction: column !important;
   gap: 14px !important;
-  align-items: start !important;
-}
-body.view-mode-pc #workoutList > .gwp-done-toolbar,
-body.view-mode-pc #workoutList > .gwp-cardio-card,
-body.view-mode-pc #workoutList > .alert-banner,
-body.view-mode-pc #gameWarmupList > .gwp-done-toolbar,
-body.view-mode-pc #gameWarmupList > .alert-banner {
-  grid-column: 1 / -1 !important;
 }
 body.view-mode-pc .kpi-grid {
   grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
@@ -3619,10 +3612,10 @@ body.view-mode-pc .equip-guide-grid {
   grid-template-columns: 1.05fr 1fr !important;
 }
 body.view-mode-pc .gwp-hero-box {
-  height: 230px !important;
+  height: 270px !important;
 }
 body.view-mode-pc .gwp-mob-hero {
-  height: 175px !important;
+  height: 220px !important;
 }
 body.view-mode-pc .modal-sheet {
   max-width: 680px !important;
@@ -3645,8 +3638,6 @@ body.view-mode-pc .modal-sheet {
     padding: 10px 4px !important;
     gap: 4px !important;
   }
-  body.view-mode-pc #workoutList,
-  body.view-mode-pc #gameWarmupList,
   body.view-mode-pc .charts-grid,
   body.view-mode-pc .eval-top-grid,
   body.view-mode-pc .eval-insights-grid,

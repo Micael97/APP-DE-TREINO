@@ -5,11 +5,11 @@ const PHOTO_DB_URLS = [
 ];
 export const PHOTO_IMG_BASE = "https://cdn.jsdelivr.net/gh/yuhonas/free-exercise-db@main/exercises/";
 
-// Mapeamento exato verificado contra yuhonas/free-exercise-db (treino + mobilidade + aquecimento)
+// Mapeamento exato e verificado visualmente contra yuhonas/free-exercise-db (treino + mobilidade + aquecimento)
 export const EXERCISE_PHOTO_QUERIES = {
   // === SEGUNDA (Superiores A) ===
   rolo: "Rhomboids-SMR",
-  rot4: "Seated Spinal Twist",
+  rot4: "Cat Stretch",
   disloc: "Round The World Shoulder Stretch",
   sup_inc_halt: "Incline Dumbbell Press",
   sup_halt: "Dumbbell Bench Press",
@@ -25,29 +25,29 @@ export const EXERCISE_PHOTO_QUERIES = {
   des_maq: "Leverage Shoulder Press",
   des_barra: "Seated Barbell Military Press",
   pux_pron: "Wide-Grip Lat Pulldown",
-  pux_neut: "Close-Grip Front Lat Pulldown",
+  pux_neut: "V-Bar Pulldown",
   ele_halt_sent: "Seated Side Lateral Raise",
-  ele_polia: "Cable Seated Lateral Raise",
-  ele_maq_pan: "Side Lateral Raise",
+  ele_polia: "Standing Low-Pulley Deltoid Raise",
+  ele_maq_pan: "Seated Side Lateral Raise",
   ele_halt_pe: "Side Lateral Raise",
   tri_testa_halt: "Lying Dumbbell Tricep Extension",
   tri_testa_polia: "Cable Lying Triceps Extension",
   tri_testa_w: "EZ-Bar Skullcrusher",
-  tri_franc_polia: "Triceps Overhead Extension with Rope",
+  tri_franc_polia: "Cable Rope Overhead Triceps Extension",
   tri_maq_merg: "Dip Machine",
   tri_polia_uni: "Cable One Arm Tricep Extension",
   bic_halt_sent: "Alternate Incline Dumbbell Curl",
-  bic_mart_sent: "Hammer Curls",
+  bic_mart_sent: "Incline Hammer Curls",
   bic_polia: "Standing Biceps Cable Curl",
   bic_bar_w: "EZ-Bar Curl",
 
   // === TERÇA (Inferiores A) ===
-  mob_torn: "Calf Stretch Hands Against Wall",
-  mob_9090: "Groin and Back Stretch",
+  mob_torn: "Standing Soleus And Achilles Stretch",
+  mob_9090: "Seated Spinal Twist",
   mob_band: "Monster Walk",
   aga_hack: "Hack Squat",
-  aga_pend: "Hack Squat",
-  aga_belt: "Barbell Squat",
+  aga_pend: "Narrow Stance Hack Squats",
+  aga_belt: "Leverage Deadlift",
   aga_livre: "Barbell Full Squat",
   pos_hip_maq: "Barbell Hip Thrust",
   pos_hip_bar: "Barbell Hip Thrust",
@@ -55,12 +55,12 @@ export const EXERCISE_PHOTO_QUERIES = {
   pos_rdl_bar: "Romanian Deadlift",
   pos_rdl_halt: "Stiff-Legged Dumbbell Deadlift",
   leg_45: "Leg Press",
-  leg_horiz: "Leg Press",
+  leg_horiz: "Narrow Stance Leg Press",
   leg_art: "Leg Press",
   fle_mesa: "Lying Leg Curls",
   fle_unilat: "Standing Leg Curl",
   pan_leg45: "Calf Press On The Leg Press Machine",
-  pan_leg_h: "Calf Press On The Leg Press Machine",
+  pan_leg_h: "Calf Press",
   pan_sent: "Seated Calf Raise",
   pan_pe_maq: "Standing Calf Raises",
   pan_smith: "Smith Machine Calf Raise",
@@ -74,21 +74,21 @@ export const EXERCISE_PHOTO_QUERIES = {
 
   // === QUINTA (Superiores B + Priming) ===
   qui_psoas: "Kneeling Hip Flexor",
-  qui_cossack: "Barbell Side Split Squat",
+  qui_cossack: "Groiners",
   qui_escap: "Band Pull Apart",
   qui_sup_halt: "Incline Dumbbell Press",
   qui_sup_maq: "Leverage Incline Chest Press",
   qui_sup_smith: "Smith Machine Incline Bench Press",
   qui_bar_livre: "Pullups",
   qui_bar_grav: "Band Assisted Pull-Up",
-  qui_pux_art: "Full Range-Of-Motion Lat Pulldown",
+  qui_pux_art: "Leverage High Row",
   qui_rem_serr: "One-Arm Dumbbell Row",
   qui_rem_maq_uni: "Leverage Iso Row",
   qui_rem_baixa: "Seated Cable Rows",
   qui_cru_maq: "Reverse Machine Flyes",
   qui_cru_pol: "Cable Rear Delt Fly",
   qui_facepull: "Face Pull",
-  qui_ele_pol: "One-Arm Side Laterals",
+  qui_ele_pol: "Standing Low-Pulley Deltoid Raise",
   qui_ele_maq: "Seated Side Lateral Raise",
   qui_ele_halt: "Seated Side Lateral Raise",
   qui_bic_inc: "Incline Dumbbell Curl",
@@ -104,7 +104,7 @@ export const EXERCISE_PHOTO_QUERIES = {
   sex_cat_cow: "Cat Stretch",
   sex_wgs: "World's Greatest Stretch",
   sex_leg_uni_45: "Leg Press",
-  sex_leg_uni_h: "Leg Press",
+  sex_leg_uni_h: "Narrow Stance Leg Press",
   sex_bulg_apoio: "Split Squat with Dumbbells",
   sex_bulg_halt: "Split Squat with Dumbbells",
   sex_bulg_smith: "Smith Single-Leg Split Squat",
@@ -139,6 +139,14 @@ export const EXERCISE_PHOTO_QUERIES = {
   p_2: "Kneeling Hip Flexor",
   p_3: "Ankle On The Knee",
   p_4: "Groin and Back Stretch"
+};
+
+// Ordem preferencial de frames quando o frame 0 do banco mostra apenas preparação
+const PHOTO_FRAME_ORDER = {
+  cor_prancha: [1],
+  sex_bulg_apoio: [1, 0],
+  sex_bulg_halt: [1, 0],
+  sex_bulg_smith: [1, 0]
 };
 
 export const ILLUST_FALLBACK_QUERY = {
@@ -235,11 +243,23 @@ function getCacheKey(optId, equipLabel, illustType) {
   return `${optId || ""}|${illustType || ""}|${EXERCISE_PHOTO_QUERIES[optId] ? "" : (equipLabel || "")}`;
 }
 
+function buildOrderedPhotoUrls(entry, optId) {
+  if (!entry || !entry.images || !entry.images.length) return [];
+  const customOrder = PHOTO_FRAME_ORDER[optId];
+  if (Array.isArray(customOrder) && customOrder.length) {
+    const picked = customOrder
+      .map(idx => entry.images[idx])
+      .filter(Boolean)
+      .map(p => PHOTO_IMG_BASE + p);
+    if (picked.length) return picked;
+  }
+  return entry.images.slice(0, 2).map(p => PHOTO_IMG_BASE + p);
+}
+
 export function getCachedExercisePhotoUrls(optId, equipLabel, illustType) {
   const key = getCacheKey(optId, equipLabel, illustType);
   const cached = _resolvedEntryCache.get(key);
-  if (!cached || !cached.images || !cached.images.length) return null;
-  return cached.images.slice(0, 2).map(p => PHOTO_IMG_BASE + p);
+  return buildOrderedPhotoUrls(cached, optId);
 }
 
 export async function getExercisePhotoEntry(optId, equipLabel, illustType) {
@@ -253,8 +273,7 @@ export async function getExercisePhotoEntry(optId, equipLabel, illustType) {
 
 export async function getExercisePhotoUrls(optId, equipLabel, illustType) {
   const entry = await getExercisePhotoEntry(optId, equipLabel, illustType);
-  if (!entry || !entry.images || !entry.images.length) return [];
-  return entry.images.slice(0, 2).map(p => PHOTO_IMG_BASE + p);
+  return buildOrderedPhotoUrls(entry, optId);
 }
 
 function applyPhotoUrlsToImg(imgEl, urls) {
@@ -266,20 +285,27 @@ function applyPhotoUrlsToImg(imgEl, urls) {
     imgEl.dataset.url1 = urls[1];
     const pre = new Image();
     pre.src = urls[1];
+  } else {
+    delete imgEl.dataset.url1;
   }
   imgEl.classList.add("loaded");
 }
 
 export function hydrateCardPhoto(imgId, optId, equipLabel, illustType) {
+  const targetKey = getCacheKey(optId, equipLabel, illustType);
+  const initialEl = document.getElementById(imgId);
+  if (initialEl) initialEl.dataset.photoKey = targetKey;
+
   const cached = getCachedExercisePhotoUrls(optId, equipLabel, illustType);
   if (cached && cached.length) {
-    const imgEl = document.getElementById(imgId);
-    if (imgEl) applyPhotoUrlsToImg(imgEl, cached);
+    if (initialEl) applyPhotoUrlsToImg(initialEl, cached);
     return;
   }
   getExercisePhotoUrls(optId, equipLabel, illustType).then(urls => {
     const imgEl = document.getElementById(imgId);
-    if (imgEl && urls && urls.length) applyPhotoUrlsToImg(imgEl, urls);
+    if (imgEl && imgEl.dataset.photoKey === targetKey && urls && urls.length) {
+      applyPhotoUrlsToImg(imgEl, urls);
+    }
   }).catch(() => {});
 }
 

@@ -175,7 +175,7 @@ export function applyViewMode(mode, { persist = true, notify = false } = {}) {
     try { localStorage.setItem(VIEW_MODE_KEY, normalized); } catch (_) {}
   }
   if (notify) {
-    showToast(isPc ? "💻 Modo PC ativado (layout amplo em 2 colunas)" : "📱 Modo Mobile ativado (layout compacto)");
+    showToast(isPc ? "💻 Modo PC ativado" : "📱 Modo Mobile ativado");
   }
 }
 
